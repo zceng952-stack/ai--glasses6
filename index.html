@@ -1,157 +1,135 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>視障者全語音 AI 導航 (v8)</title>
+  <title>AI Voice Nav (EN)</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
     body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; }
     video, canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; opacity: 0.4; z-index: 1; }
-    #layer { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 14px; gap: 12px; }
-    #top-box { background: rgba(0,0,0,0.88); border: 2px solid #00e676; border-radius: 16px; padding: 14px; }
-    #status { font-size: 20px; font-weight: bold; color: #00e676; line-height: 1.4; }
-    #mic { font-size: 15px; font-weight: bold; color: #ffea00; margin-top: 8px; }
-    #setup { display: flex; gap: 6px; }
+    #ui { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 14px; gap: 12px; }
+    #box { background: rgba(0,0,0,0.88); border: 2px solid #00e676; border-radius: 16px; padding: 14px; }
+    #st { font-size: 20px; font-weight: bold; color: #00e676; }
+    #mic { font-size: 14px; color: #ffea00; margin-top: 6px; }
+    #row { display: flex; gap: 6px; }
     input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #555; background: #111; color: #fff; }
     #save { padding: 10px 14px; border-radius: 10px; border: none; background: #37474f; color: #fff; font-weight: bold; }
-    #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 28px; font-weight: bold; background: #00e676; color: #000; }
+    #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 26px; font-weight: bold; background: #00e676; color: #000; }
     #zone { display: none; flex: 1; border: 3px dashed #00b0ff; border-radius: 20px; background: rgba(0,176,255,0.15); align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 22px; font-weight: bold; color: #80d8ff; }
   </style>
 </head>
 <body>
-  <video id="v" playsinline muted></video>
-  <canvas id="c"></canvas>
-  <div id="layer">
-    <div id="top-box"><div id="status">請點擊下方綠色大按鈕，啟動全語音免按鍵導航</div><div id="mic">🎙️ 麥克風待機中 (v8)</div></div>
-    <div id="setup"><input type="password" id="key" placeholder="選填：貼上 Gemini API Key（自動記憶）" /><button id="save">記憶</button></div>
-    <button id="start">🎙️ 點擊啟動全語音導航</button>
-    <div id="zone">🎙️ 全語音聆聽中<br><br>直接說：「看路 / 讀字」<br>「我在哪」｜「求救」<br>「安靜 / 繼續」<br>（或輕觸螢幕任何處問路）</div>
+  <video id="v" playsinline muted></video><canvas id="c"></canvas>
+  <div id="ui">
+    <div id="box"><div id="st">Tap green button to start EN Voice Nav</div><div id="mic">🎙️ Mic Ready</div></div>
+    <div id="row"><input type="password" id="key" placeholder="Optional: Gemini API Key" /><button id="save">Save</button></div>
+    <button id="start">🎙️ Start Voice Navigation</button>
+    <div id="zone">🎙️ Listening...<br><br>Say: "Look" / "Where am I" / "Help"<br>"Quiet" / "Resume"<br>(Or tap screen to scan)</div>
   </div>
   <script>
-    const st = document.getElementById("status"), mic = document.getElementById("mic"), start = document.getElementById("start"), zone = document.getElementById("zone"), keyIn = document.getElementById("key"), v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
-    if (localStorage.getItem("g_key")) keyIn.value = localStorage.getItem("g_key");
-    document.getElementById("save").onclick = () => { const val = keyIn.value.trim(); val ? localStorage.setItem("g_key", val) : localStorage.removeItem("g_key"); speak(val ? "已記住金鑰" : "已清除", 1); };
-    const LB = { person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車", "traffic light": "紅綠燈", dog: "狗", cat: "貓", backpack: "背包", umbrella: "雨傘", bottle: "瓶子", cup: "杯子", chair: "椅子", couch: "沙發", "potted plant": "盆栽", bed: "床", "dining table": "桌子", tv: "螢幕", laptop: "筆電", "cell phone": "手機", book: "書本", door: "門" };
-    let lastT = 0, lastM = "", lastU = 0, busy = 0, paused = 0, sum = "正前方沒有明顯障礙物", rec = null, listening = 0;
+    const st = document.getElementById("st"), mic = document.getElementById("mic"), start = document.getElementById("start"), zone = document.getElementById("zone"), keyIn = document.getElementById("key"), v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
+    if (localStorage.getItem("gk")) keyIn.value = localStorage.getItem("gk");
+    document.getElementById("save").onclick = () => { const val = keyIn.value.trim(); val ? localStorage.setItem("gk", val) : localStorage.removeItem("gk"); speak(val ? "Key saved" : "Cleared", 1); };
+    let lastT = 0, lastM = "", lastU = 0, busy = 0, paused = 0, sum = "No obstacles ahead", rec = null, lis = 0;
 
     function speak(txt, f = 0, u = 1) {
       if ((paused && !f) || (busy && !f)) return;
       const now = Date.now();
-      if (!f && !(u === 2 && lastU < 2) && (now - lastT < (u === 2 ? 1600 : 2600) || (txt === lastM && now - lastT < 4500))) return;
+      if (!f && !(u === 2 && lastU < 2) && (now - lastT < 2200 || (txt === lastM && now - lastT < 4500))) return;
       if (u === 2 && navigator.vibrate) navigator.vibrate([180, 70, 180]);
-      if (rec && listening) { try { rec.stop(); } catch (e) {} }
+      if (rec && lis) { try { rec.stop(); } catch (e) {} }
       speechSynthesis.cancel();
-      const ut = new SpeechSynthesisUtterance(txt); ut.lang = "zh-TW"; ut.rate = u === 2 ? 1.25 : 1.15; busy = 1;
-      ut.onend = ut.onerror = () => { busy = 0; if (rec && !listening) { try { rec.start(); } catch (e) {} } };
+      const ut = new SpeechSynthesisUtterance(txt); ut.lang = "en-US"; ut.rate = 1.15; busy = 1;
+      ut.onend = ut.onerror = () => { busy = 0; if (rec && !lis) { try { rec.start(); } catch (e) {} } };
       speechSynthesis.speak(ut); lastT = now; lastM = txt; lastU = u;
     }
 
     function initMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { mic.innerText = "⚠️ 此瀏覽器不支援語音指令，可改用輕觸螢幕"; return; }
-      rec = new SR(); rec.lang = "zh-TW"; rec.continuous = false;
-      rec.onstart = () => { listening = 1; mic.innerText = "🎙️ 正在聆聽您的語音指令..."; };
-      rec.onend = () => { listening = 0; if (!busy) setTimeout(() => { try { rec.start(); } catch (e) {} }, 300); };
-      rec.onerror = () => { listening = 0; };
+      if (!SR) { mic.innerText = "⚠️ Tap screen to scan"; return; }
+      rec = new SR(); rec.lang = "en-US";
+      rec.onstart = () => { lis = 1; mic.innerText = "🎙️ Listening..."; };
+      rec.onend = () => { lis = 0; if (!busy) setTimeout(() => { try { rec.start(); } catch (e) {} }, 300); };
       rec.onresult = (e) => {
-        const cmd = e.results[0][0].transcript.trim(); mic.innerText = "🗣️ 聽到：" + cmd;
-        if (cmd.includes("看") || cmd.includes("讀") || cmd.includes("字") || cmd.includes("什麼")) askAi();
-        else if (cmd.includes("哪") || cmd.includes("位置") || cmd.includes("地址")) whereAmI();
-        else if (cmd.includes("救") || cmd.includes("傳送")) sos();
-        else if (cmd.includes("安靜") || cmd.includes("暫停")) { paused = 1; speak("已暫停自動播報，需要時請說繼續", 1); }
-        else if (cmd.includes("繼續") || cmd.includes("開始")) { paused = 0; speak("已恢復自動播報", 1); }
+        const cmd = e.results[0][0].transcript.toLowerCase(); mic.innerText = "🗣️ " + cmd;
+        if (cmd.includes("look") || cmd.includes("read") || cmd.includes("what")) askAi();
+        else if (cmd.includes("where") || cmd.includes("location")) whereAmI();
+        else if (cmd.includes("help") || cmd.includes("sos")) sos();
+        else if (cmd.includes("quiet") || cmd.includes("stop")) { paused = 1; speak("Paused", 1); }
+        else if (cmd.includes("resume") || cmd.includes("start")) { paused = 0; speak("Resumed", 1); }
       };
       try { rec.start(); } catch (e) {}
     }
 
     async function askAi() {
-      if (navigator.vibrate) navigator.vibrate(60);
       const k = keyIn.value.trim();
       if (!k) { st.innerText = sum; speak(sum, 1); return; }
-      st.innerText = "🤔 分析路況與文字中..."; speak("正在分析，請稍候", 1);
+      st.innerText = "🤔 Analyzing..."; speak("Analyzing", 1);
       try {
         const sc = document.createElement("canvas"); sc.width = v.videoWidth; sc.height = v.videoHeight; sc.getContext("2d").drawImage(v, 0, 0);
         const b64 = sc.toDataURL("image/jpeg", 0.7).split(",")[1];
         const host = String.fromCharCode(104,116,116,112,115,58,47,47,103,101,110,101,114,97,116,105,118,101,108,97,110,103,117,97,103,101,46,103,111,111,103,108,101,97,112,105,115,46,99,111,109);
-        const res = await fetch(`${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${k}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: "你是盲人導航眼睛，用繁體中文口語60字內簡短說出前方障礙物、階梯與招牌文字重點。" }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }] }) });
-        const d = await res.json(), rep = d?.candidates?.[0]?.content?.parts?.[0]?.text || "無法辨識";
+        const res = await fetch(`${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${k}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: "Eyes for a blind person. Describe obstacles, stairs, and text in 30 words." }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }] }) });
+        const d = await res.json(), rep = d?.candidates?.[0]?.content?.parts?.[0]?.text || "No result";
         st.innerText = "🤖 " + rep; speak(rep, 1, 2);
-      } catch (e) { speak("網路不穩，改報本地偵測：" + sum, 1); }
+      } catch (e) { speak(sum, 1); }
     }
 
     function whereAmI() {
-      st.innerText = "📍 查詢地址中..."; speak("正在查詢位置", 1);
+      speak("Checking location", 1);
       navigator.geolocation.getCurrentPosition(async (p) => {
-        const lat = p.coords.latitude, lng = p.coords.longitude;
         try {
           const osm = String.fromCharCode(104,116,116,112,115,58,47,47,110,111,109,105,110,97,116,105,109,46,111,112,101,110,115,116,114,101,101,116,109,97,112,46,111,114,103);
-          const res = await fetch(`${osm}/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=zh-TW`);
-          const a = (await res.json()).address || {};
-          const msg = `你現在大約在：${a.city || a.county || ""}${a.suburb || a.town || a.district || ""}${a.road || "附近"}`;
+          const a = (await (await fetch(`${osm}/reverse?format=json&lat=${p.coords.latitude}&lon=${p.coords.longitude}&accept-language=en`)).json()).address || {};
+          const msg = `Near ${a.road || ""}, ${a.suburb || a.city || a.town || "your GPS"}`;
           st.innerText = "📍 " + msg; speak(msg, 1, 2);
-        } catch (e) { speak(`座標緯度${lat.toFixed(4)}，經度${lng.toFixed(4)}`, 1, 2); }
-      }, () => speak("無法取得定位", 1, 2), { enableHighAccuracy: true, timeout: 8000 });
+        } catch (e) { speak(`Lat ${p.coords.latitude.toFixed(4)}, Lon ${p.coords.longitude.toFixed(4)}`, 1, 2); }
+      }, () => speak("GPS failed", 1, 2));
     }
 
     function sos() {
-      speak("準備傳送求救位置", 1, 2);
       navigator.geolocation.getCurrentPosition((p) => {
         const map = String.fromCharCode(104,116,116,112,115,58,47,47,109,97,112,115,46,103,111,111,103,108,101,46,99,111,109);
-        const txt = `🆘 我需要協助，目前位置：${map}/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
-        navigator.share ? navigator.share({ text: txt }).catch(() => {}) : (navigator.clipboard?.writeText(txt), speak("已複製位置連結", 1, 2));
-      }, () => speak("定位失敗", 1, 2));
-    }
-
-    function light(el, box) {
-      try {
-        const [x, y, w, h] = box; if (w < 8 || h < 8) return null;
-        const oc = document.createElement("canvas"); oc.width = w; oc.height = h; const octx = oc.getContext("2d"); octx.drawImage(el, x, y, w, h, 0, 0, w, h);
-        const d = octx.getImageData(0, 0, w, h).data; let r = 0, g = 0;
-        for (let i = 0; i < d.length; i += 4) { if (d[i] > 180 && d[i+1] < 100) r++; if (d[i+1] > 180 && d[i] < 120) g++; }
-        return r > g && r > 10 ? "red" : g > r && g > 10 ? "green" : null;
-      } catch (e) { return null; }
+        const txt = `🆘 Help! Location: ${map}/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
+        navigator.share ? navigator.share({ text: txt }) : (navigator.clipboard?.writeText(txt), speak("Location copied", 1, 2));
+      });
     }
 
     function inj(u) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-    async function load() {
-      const h1 = String.fromCharCode(104,116,116,112,115,58,47,47,99,100,110,46,106,115,100,101,108,105,118,114,46,110,101,116,47,110,112,109,47);
-      const h2 = String.fromCharCode(104,116,116,112,115,58,47,47,117,110,112,107,103,46,99,111,109,47);
-      const p1 = "@tensorflow/tfjs@4.17.0/dist/tf.min.js", p2 = "@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js";
-      try { await inj(h1 + p1); } catch (e) { await inj(h2 + p1); }
-      try { await inj(h1 + p2); } catch (e) { await inj(h2 + p2); }
-    }
-
     zone.onclick = () => askAi();
     start.onclick = async () => {
-      start.disabled = true; st.innerText = "開啟相機與語音系統中..."; speak("正在開啟系統，請允許權限", 1);
+      start.disabled = true; st.innerText = "Starting..."; speak("Starting navigation", 1);
       try {
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
         v.srcObject = s; await new Promise(r => { v.onloadedmetadata = () => { v.play(); r(); }; });
-        await load(); await tf.ready(); const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
-        start.style.display = "none"; document.getElementById("setup").style.display = "none"; zone.style.display = "flex";
-        st.innerText = "✅ 全語音導航已啟動"; initMic();
-        speak("全語音導航已啟動。不用按按鍵，直接說：看路、我在哪、或求救", 1);
-
+        const h1 = String.fromCharCode(104,116,116,112,115,58,47,47,99,100,110,46,106,115,100,101,108,105,118,114,46,110,101,116,47,110,112,109,47);
+        await inj(h1 + "@tensorflow/tfjs@4.17.0/dist/tf.min.js");
+        await inj(h1 + "@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+        await tf.ready(); const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+        start.style.display = "none"; document.getElementById("row").style.display = "none"; zone.style.display = "flex";
+        st.innerText = "✅ Active"; initMic(); speak("Active. Say Look, Where am I, or Help.", 1);
         async function loop() {
           if (v.readyState >= 2) {
             c.width = v.videoWidth; c.height = v.videoHeight;
-            const preds = await model.detect(v, 5, 0.38); ctx.clconst area = c.width * c.height; let top = null, hi = 0, list = [];
-preds.forEach(p => {
-const [bx, by, bw, bh] = p.bbox, rat = (bw * bh) / area, rx = (bx + bw / 2) / c.width;
-const pos = rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方";
-let u = rat > 0.22 ? 2 : rat > 0.08 ? 1 : 0, col = u === 2 ? "#ff1744" : u === 1 ? "#ffea00" : "#00e676";
-const nm = LB[p.class] || p.class; let ex = "";
-if (p.class === "traffic light") { const lc = light(v, p.bbox); if (lc === "red") { ex = "，紅燈請停下"; u = 2; col = "#ff1744"; } else if (lc === "green") { ex = "，綠燈可通行"; u = Math.max(u, 1); } }
-list.push(${pos}有${nm}${ex}); ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh);
-if (u > hi) { hi = u; top = ${u === 2 ? "危險！極度靠近，" : "靠近，"}${pos}有${nm}${ex}; }
-});
-sum = list.length ? "偵測到：" + list.join("，") : "正前方沒有明顯障礙物";
-if (top) { st.innerText = top; speak(top, 0, hi); }
-}
-requestAnimationFrame(loop);
-}
-loop();
-} catch (e) { start.disabled = false; st.innerText = "❌ 失敗：" + e.message; speak("啟動失敗，請檢查權限", 1); }
-};
-earRect(0, 0, c.width, c.height);
+            const preds = await model.detect(v, 5, 0.38); ctx.clearRect(0, 0, c.width, c.height);
+            const area = c.width * c.height; let top = null, hi = 0, list = [];
+            preds.forEach(p => {
+              const [bx, by, bw, bh] = p.bbox, rat = (bw * bh) / area, rx = (bx + bw / 2) / c.width;
+              const pos = rx < 0.35 ? "left" : rx > 0.65 ? "right" : "ahead";
+              let u = rat > 0.22 ? 2 : rat > 0.08 ? 1 : 0;
+              list.push(`${p.class} ${pos}`);
+              ctx.strokeStyle = u === 2 ? "#ff1744" : "#00e676"; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh);
+              if (u > hi) { hi = u; top = `${u === 2 ? "Danger! Very close, " : "Close, "}${p.class} ${pos}`; }
+            });
+            sum = list.length ? "Detected: " + list.join(", ") : "No obstacles ahead";
+            if (top) { st.innerText = top; speak(top, 0, hi); }
+          }
+          requestAnimationFrame(loop);
+        }
+        loop();
+      } catch (e) { start.disabled = false; st.innerText = "❌ " + e.message; }
+    };
+  </script>
+</body>
+</html>
