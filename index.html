@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AI Voice Nav (v10)</title>
+  <title>AI Voice Nav (v11)</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
     body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; }
@@ -16,55 +16,68 @@
     input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #555; background: #111; color: #fff; }
     #save { padding: 10px 14px; border-radius: 10px; border: none; background: #37474f; color: #fff; font-weight: bold; }
     #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 26px; font-weight: bold; background: #00e676; color: #000; }
-    #zone { display: none; flex: 1; border: 3px dashed #00b0ff; border-radius: 20px; background: rgba(0,176,255,0.15); align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 21px; font-weight: bold; color: #80d8ff; }
+    #zone { display: none; flex: 1; border: 3px dashed #00b0ff; border-radius: 20px; background: rgba(0,176,255,0.15); align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 20px; font-weight: bold; color: #80d8ff; }
   </style>
 </head>
 <body>
   <video id="v" playsinline muted></video><canvas id="c"></canvas>
   <div id="ui">
-    <div id="box"><div id="st">點擊大按鈕啟動｜Tap to Start</div><div id="mic">🎙️ 雙語語音導航就緒</div></div>
+    <div id="box"><div id="st">點擊大按鈕啟動｜Tap to Start</div><div id="mic">🎙️ 雙語語音導航就緒 (v11)</div></div>
     <div id="row"><input type="password" id="key" placeholder="選填：Gemini API Key" /><button id="save">記憶</button></div>
     <button id="start">🎙️ 點擊啟動｜Tap to Start</button>
-    <div id="zone">🎙️ 聆聽中...<br><br>說「中文」或「English」<br>看路 / 我在哪 / 求救<br>Look / Where am I / Help</div>
+    <div id="zone">🎙️ 聆聽中...<br><br>說「中文」或「English」<br>看路 / 我在哪 / 求救<br>說「安靜」或「連點螢幕兩下」切換靜音</div>
   </div>
   <script>
     const st = document.getElementById("st"), mic = document.getElementById("mic"), start = document.getElementById("start"), zone = document.getElementById("zone"), keyIn = document.getElementById("key"), v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
     if (localStorage.getItem("gk")) keyIn.value = localStorage.getItem("gk");
     document.getElementById("save").onclick = () => { const val = keyIn.value.trim(); val ? localStorage.setItem("gk", val) : localStorage.removeItem("gk"); speak("已記住", "zh-TW", 1); };
     const LB = { person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車", "traffic light": "紅綠燈", dog: "狗", cat: "貓", backpack: "背包", umbrella: "雨傘", bottle: "瓶子", cup: "杯子", chair: "椅子", couch: "沙發", "potted plant": "盆栽", bed: "床", "dining table": "桌子", tv: "螢幕", laptop: "筆電", "cell phone": "手機", book: "書本", door: "門" };
-    let lang = "zh-TW", chosen = false, lastT = 0, lastM = "", lastU = 0, busy = 0, paused = 0, sum = "", rec = null, lis = 0;
+    let lang = "zh-TW", chosen = false, lastT = 0, lastM = "", busy = 0, paused = 0, sum = "", rec = null, lis = 0, lastTap = 0;
 
     function speak(txt, l = lang, f = 0, u = 1, cb = null) {
       if ((paused && !f) || (busy && !f)) return;
       const now = Date.now();
-      if (!f && !(u === 2 && lastU < 2) && (now - lastT < 2200 || (txt === lastM && now - lastT < 4500))) return;
+      if (!f && (now - lastT < 4000 || (txt === lastM && now - lastT < 6000))) return;
       if (u === 2 && navigator.vibrate) navigator.vibrate([180, 70, 180]);
       if (rec && lis) { try { rec.stop(); } catch (e) {} }
       speechSynthesis.cancel();
       const vs = speechSynthesis.getVoices(), vo = l === "zh-TW" ? (vs.find(x => x.lang.includes("zh-TW")) || vs.find(x => x.lang.includes("zh"))) : (vs.find(x => x.lang.includes("en-US")) || vs.find(x => x.lang.includes("en")));
       const ut = new SpeechSynthesisUtterance(txt); ut.lang = l; if (vo) ut.voice = vo; ut.rate = 1.15; busy = 1;
-      ut.onend = ut.onerror = () => { busy = 0; if (cb) cb(); else if (rec && !lis) { try { rec.start(); } catch (e) {} } };
-      speechSynthesis.speak(ut); lastT = now; lastM = txt; lastU = u;
+      ut.onend = ut.onerror = () => { busy = 0; if (rec && !lis) { try { rec.start(); } catch (e) {} } };
+      speechSynthesis.speak(ut); lastT = now; lastM = txt;
+    }
+
+    function toggleMute() {
+      paused = !paused;
+      speechSynthesis.cancel(); busy = 0;
+      const msg = lang === "zh-TW" ? (paused ? "已進入安靜模式，連點兩下或說繼續可恢復" : "已恢復語音提醒") : (paused ? "Quiet mode on. Double tap or say resume." : "Voice alerts resumed");
+      st.innerText = (paused ? "🔇 " : "🔊 ") + msg;
+      speak(msg, lang, 1);
     }
 
     function initMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { chosen = true; mic.innerText = "⚠️ 可輕觸螢幕看路"; return; }
+      if (!SR) { chosen = true; mic.innerText = "⚠️ 可輕觸螢幕看路，連點兩下靜音"; return; }
       rec = new SR(); rec.lang = lang;
-      rec.onstart = () => { lis = 1; mic.innerText = lang === "zh-TW" ? "🎙️ 聆聽中文中..." : "🎙️ Listening (EN)..."; };
-      rec.onend = () => { lis = 0; if (!busy) setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 300); };
+      rec.onstart = () => { lis = 1; mic.innerText = lang === "zh-TW" ? (paused ? "🔇 靜音中（說「繼續」恢復）" : "🎙️ 聆聽中文中...") : (paused ? "🔇 Muted (Say Resume)" : "🎙️ Listening (EN)..."); };
+      rec.onend = () => { lis = 0; if (!busy) setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 250); };
       rec.onresult = (e) => {
         const cmd = e.results[0][0].transcript.toLowerCase().trim(); mic.innerText = "🗣️ " + cmd;
-        if (cmd.includes("中文") || cmd.includes("國語") || cmd.includes("chinese")) { lang = "zh-TW"; chosen = true; speak("已切換為中文。請說看路、我在哪、或求救", "zh-TW", 1); return; }
-        if (cmd.includes("英文") || cmd.includes("英語") || cmd.includes("english")) { lang = "en-US"; chosen = true; speak("Switched to English. Say Look, Where am I, or Help.", "en-US", 1); return; }
+        if (cmd.includes("安靜") || cmd.includes("閉嘴") || cmd.includes("別吵") || cmd.includes("停") || cmd.includes("quiet") || cmd.includes("stop") || cmd.includes("mute")) {
+          if (!paused) toggleMute(); return;
+        }
+        if (cmd.includes("繼續") || cmd.includes("開始") || cmd.includes("恢復") || cmd.includes("resume") || cmd.includes("start")) {
+          if (paused) toggleMute(); return;
+        }
+        if (cmd.includes("中文") || cmd.includes("國語") || cmd.includes("chinese")) { lang = "zh-TW"; chosen = true; speak("已切換為中文。平時保持安靜，只有極度靠近才會提醒", "zh-TW", 1); return; }
+        if (cmd.includes("英文") || cmd.includes("英語") || cmd.includes("english")) { lang = "en-US"; chosen = true; speak("Switched to English. Quiet mode active, alerts only when very close.", "en-US", 1); return; }
         if (!chosen) chosen = true;
         if (cmd.includes("看") || cmd.includes("讀") || cmd.includes("字") || cmd.includes("look") || cmd.includes("read")) askAi();
         else if (cmd.includes("哪") || cmd.includes("位置") || cmd.includes("where")) whereAmI();
         else if (cmd.includes("救") || cmd.includes("help") || cmd.includes("sos")) sos();
-        else if (cmd.includes("安靜") || cmd.includes("暫停") || cmd.includes("quiet") || cmd.includes("stop")) { paused = 1; speak(lang === "zh-TW" ? "已暫停" : "Paused", lang, 1); }
-        else if (cmd.includes("繼續") || cmd.includes("開始") || cmd.includes("resume")) { paused = 0; speak(lang === "zh-TW" ? "已恢復" : "Resumed", lang, 1); }
       };
     }
+
 
         async function askAi() {
       const k = keyIn.value.trim(), isZh = lang === "zh-TW";
@@ -102,7 +115,14 @@
     }
 
     function inj(u) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-    zone.onclick = () => askAi();
+
+    // 單擊問路，連點兩下切換安靜模式
+    zone.onclick = () => {
+      const now = Date.now();
+      if (now - lastTap < 350) { toggleMute(); lastTap = 0; }
+      else { lastTap = now; setTimeout(() => { if (Date.now() - lastTap >= 350 && lastTap !== 0) askAi(); }, 360); }
+    };
+
     start.onclick = async () => {
       start.disabled = true; st.innerText = "啟動中 / Starting...";
       try {
@@ -120,16 +140,17 @@
           if (v.readyState >= 2 && chosen) {
             c.width = v.videoWidth; c.height = v.videoHeight;
             const preds = await model.detect(v, 5, 0.38); ctx.clearRect(0, 0, c.width, c.height);
-            const area = c.width * c.height, isZh = lang === "zh-TW"; let top = null, hi = 0, list = [];
+            const area = c.width * c.height, isZh = lang === "zh-TW"; let dangerMsg = null, list = [];
             preds.forEach(p => {
               const [bx, by, bw, bh] = p.bbox, rat = (bw * bh) / area, rx = (bx + bw / 2) / c.width;
               const pos = isZh ? (rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方") : (rx < 0.35 ? "left" : rx > 0.65 ? "right" : "ahead");
-              let u = rat > 0.22 ? 2 : rat > 0.08 ? 1 : 0; const nm = isZh ? (LB[p.class] || p.class) : p.class;
-              list.push(isZh ? `${pos}有${nm}` : `${nm} ${pos}`); ctx.strokeStyle = u === 2 ? "#ff1744" : "#00e676"; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh);
-              if (u > hi) { hi = u; top = isZh ? `${u === 2 ? "危險！極度靠近，" : "靠近，"}${pos}有${nm}` : `${u === 2 ? "Danger! Very close, " : "Close, "}${nm} ${pos}`; }
+              const isDanger = rat > 0.24, nm = isZh ? (LB[p.class] || p.class) : p.class;
+              list.push(isZh ? `${pos}有${nm}` : `${nm} ${pos}`);
+              ctx.strokeStyle = isDanger ? "#ff1744" : "#00e676"; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh);
+              if (isDanger && !dangerMsg) { dangerMsg = isZh ? `危險！極度靠近，${pos}有${nm}` : `Danger! Very close, ${nm} ${pos}`; }
             });
             sum = list.length ? (isZh ? "偵測到：" + list.join("，") : "Detected: " + list.join(", ")) : (isZh ? "正前方沒有明顯障礙物" : "No obstacles ahead");
-            if (top) { st.innerText = top; speak(top, lang, 0, hi); }
+            if (dangerMsg) { st.innerText = dangerMsg; speak(dangerMsg, lang, 0, 2); }
           }
           requestAnimationFrame(loop);
         }
@@ -139,3 +160,4 @@
   </script>
 </body>
 </html>
+
