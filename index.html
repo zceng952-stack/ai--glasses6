@@ -3,112 +3,108 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>視障者全語音導航 (中文版)</title>
+  <title>AI Voice Nav (v10)</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
     body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; }
     video, canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; opacity: 0.4; z-index: 1; }
     #ui { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 14px; gap: 12px; }
     #box { background: rgba(0,0,0,0.88); border: 2px solid #00e676; border-radius: 16px; padding: 14px; }
-    #st { font-size: 20px; font-weight: bold; color: #00e676; }
+    #st { font-size: 20px; font-weight: bold; color: #00e676; line-height: 1.4; }
     #mic { font-size: 14px; color: #ffea00; margin-top: 6px; }
     #row { display: flex; gap: 6px; }
     input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #555; background: #111; color: #fff; }
     #save { padding: 10px 14px; border-radius: 10px; border: none; background: #37474f; color: #fff; font-weight: bold; }
     #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 26px; font-weight: bold; background: #00e676; color: #000; }
-    #zone { display: none; flex: 1; border: 3px dashed #00b0ff; border-radius: 20px; background: rgba(0,176,255,0.15); align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 22px; font-weight: bold; color: #80d8ff; }
+    #zone { display: none; flex: 1; border: 3px dashed #00b0ff; border-radius: 20px; background: rgba(0,176,255,0.15); align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 21px; font-weight: bold; color: #80d8ff; }
   </style>
 </head>
 <body>
   <video id="v" playsinline muted></video><canvas id="c"></canvas>
   <div id="ui">
-    <div id="box"><div id="st">點擊綠色大按鈕啟動中文語音導航</div><div id="mic">🎙️ 麥克風待機中 (台灣中文)</div></div>
-    <div id="row"><input type="password" id="key" placeholder="選填：貼上 Gemini API Key" /><button id="save">記憶</button></div>
-    <button id="start">🎙️ 啟動中文語音導航</button>
-    <div id="zone">🎙️ 聆聽中文指令中...<br><br>請說：「看路」/「我在哪」/「求救」<br>「安靜」/「繼續」<br>（或輕觸螢幕任何處看路）</div>
+    <div id="box"><div id="st">點擊大按鈕啟動｜Tap to Start</div><div id="mic">🎙️ 雙語語音導航就緒</div></div>
+    <div id="row"><input type="password" id="key" placeholder="選填：Gemini API Key" /><button id="save">記憶</button></div>
+    <button id="start">🎙️ 點擊啟動｜Tap to Start</button>
+    <div id="zone">🎙️ 聆聽中...<br><br>說「中文」或「English」<br>看路 / 我在哪 / 求救<br>Look / Where am I / Help</div>
   </div>
   <script>
     const st = document.getElementById("st"), mic = document.getElementById("mic"), start = document.getElementById("start"), zone = document.getElementById("zone"), keyIn = document.getElementById("key"), v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
     if (localStorage.getItem("gk")) keyIn.value = localStorage.getItem("gk");
-    document.getElementById("save").onclick = () => { const val = keyIn.value.trim(); val ? localStorage.setItem("gk", val) : localStorage.removeItem("gk"); speak(val ? "已記住金鑰" : "已清除", 1); };
+    document.getElementById("save").onclick = () => { const val = keyIn.value.trim(); val ? localStorage.setItem("gk", val) : localStorage.removeItem("gk"); speak("已記住", "zh-TW", 1); };
     const LB = { person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車", "traffic light": "紅綠燈", dog: "狗", cat: "貓", backpack: "背包", umbrella: "雨傘", bottle: "瓶子", cup: "杯子", chair: "椅子", couch: "沙發", "potted plant": "盆栽", bed: "床", "dining table": "桌子", tv: "螢幕", laptop: "筆電", "cell phone": "手機", book: "書本", door: "門" };
-    let lastT = 0, lastM = "", lastU = 0, busy = 0, paused = 0, sum = "正前方沒有明顯障礙物", rec = null, lis = 0, zhVoice = null;
+    let lang = "zh-TW", chosen = false, lastT = 0, lastM = "", lastU = 0, busy = 0, paused = 0, sum = "", rec = null, lis = 0;
 
-    function loadZhVoice() {
-      const voices = speechSynthesis.getVoices();
-      zhVoice = voices.find(v => v.lang.includes("zh-TW")) || voices.find(v => v.lang.includes("zh")) || null;
-    }
-    speechSynthesis.onvoiceschanged = loadZhVoice; loadZhVoice();
-
-    function speak(txt, f = 0, u = 1) {
+    function speak(txt, l = lang, f = 0, u = 1, cb = null) {
       if ((paused && !f) || (busy && !f)) return;
       const now = Date.now();
       if (!f && !(u === 2 && lastU < 2) && (now - lastT < 2200 || (txt === lastM && now - lastT < 4500))) return;
       if (u === 2 && navigator.vibrate) navigator.vibrate([180, 70, 180]);
       if (rec && lis) { try { rec.stop(); } catch (e) {} }
       speechSynthesis.cancel();
-      if (!zhVoice) loadZhVoice();
-      const ut = new SpeechSynthesisUtterance(txt);
-      ut.lang = "zh-TW"; if (zhVoice) ut.voice = zhVoice; ut.rate = 1.15; busy = 1;
-      ut.onend = ut.onerror = () => { busy = 0; if (rec && !lis) { try { rec.start(); } catch (e) {} } };
+      const vs = speechSynthesis.getVoices(), vo = l === "zh-TW" ? (vs.find(x => x.lang.includes("zh-TW")) || vs.find(x => x.lang.includes("zh"))) : (vs.find(x => x.lang.includes("en-US")) || vs.find(x => x.lang.includes("en")));
+      const ut = new SpeechSynthesisUtterance(txt); ut.lang = l; if (vo) ut.voice = vo; ut.rate = 1.15; busy = 1;
+      ut.onend = ut.onerror = () => { busy = 0; if (cb) cb(); else if (rec && !lis) { try { rec.start(); } catch (e) {} } };
       speechSynthesis.speak(ut); lastT = now; lastM = txt; lastU = u;
     }
 
     function initMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { mic.innerText = "⚠️ 可輕觸螢幕任何處看路"; return; }
-      rec = new SR(); rec.lang = "zh-TW";
-      rec.onstart = () => { lis = 1; mic.innerText = "🎙️ 正在聆聽中文指令..."; };
-      rec.onend = () => { lis = 0; if (!busy) setTimeout(() => { try { rec.start(); } catch (e) {} }, 300); };
+      if (!SR) { chosen = true; mic.innerText = "⚠️ 可輕觸螢幕看路"; return; }
+      rec = new SR(); rec.lang = lang;
+      rec.onstart = () => { lis = 1; mic.innerText = lang === "zh-TW" ? "🎙️ 聆聽中文中..." : "🎙️ Listening (EN)..."; };
+      rec.onend = () => { lis = 0; if (!busy) setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 300); };
       rec.onresult = (e) => {
-        const cmd = e.results[0][0].transcript.trim(); mic.innerText = "🗣️ 聽到：" + cmd;
-        if (cmd.includes("看") || cmd.includes("讀") || cmd.includes("字") || cmd.includes("什麼")) askAi();
-        else if (cmd.includes("哪") || cmd.includes("位置") || cmd.includes("地址")) whereAmI();
-        else if (cmd.includes("救") || cmd.includes("傳送")) sos();
-        else if (cmd.includes("安靜") || cmd.includes("暫停")) { paused = 1; speak("已暫停播報", 1); }
-        else if (cmd.includes("繼續") || cmd.includes("開始")) { paused = 0; speak("已恢復播報", 1); }
+        const cmd = e.results[0][0].transcript.toLowerCase().trim(); mic.innerText = "🗣️ " + cmd;
+        if (cmd.includes("中文") || cmd.includes("國語") || cmd.includes("chinese")) { lang = "zh-TW"; chosen = true; speak("已切換為中文。請說看路、我在哪、或求救", "zh-TW", 1); return; }
+        if (cmd.includes("英文") || cmd.includes("英語") || cmd.includes("english")) { lang = "en-US"; chosen = true; speak("Switched to English. Say Look, Where am I, or Help.", "en-US", 1); return; }
+        if (!chosen) chosen = true;
+        if (cmd.includes("看") || cmd.includes("讀") || cmd.includes("字") || cmd.includes("look") || cmd.includes("read")) askAi();
+        else if (cmd.includes("哪") || cmd.includes("位置") || cmd.includes("where")) whereAmI();
+        else if (cmd.includes("救") || cmd.includes("help") || cmd.includes("sos")) sos();
+        else if (cmd.includes("安靜") || cmd.includes("暫停") || cmd.includes("quiet") || cmd.includes("stop")) { paused = 1; speak(lang === "zh-TW" ? "已暫停" : "Paused", lang, 1); }
+        else if (cmd.includes("繼續") || cmd.includes("開始") || cmd.includes("resume")) { paused = 0; speak(lang === "zh-TW" ? "已恢復" : "Resumed", lang, 1); }
       };
-      try { rec.start(); } catch (e) {}
     }
 
-    async function askAi() {
-      const k = keyIn.value.trim();
-      if (!k) { st.innerText = sum; speak(sum, 1); return; }
-      st.innerText = "🤔 分析中..."; speak("正在分析路況", 1);
+        async function askAi() {
+      const k = keyIn.value.trim(), isZh = lang === "zh-TW";
+      if (!k) { st.innerText = sum; speak(sum, lang, 1); return; }
+      st.innerText = isZh ? "🤔 分析中..." : "🤔 Analyzing..."; speak(isZh ? "正在分析" : "Analyzing", lang, 1);
       try {
         const sc = document.createElement("canvas"); sc.width = v.videoWidth; sc.height = v.videoHeight; sc.getContext("2d").drawImage(v, 0, 0);
         const b64 = sc.toDataURL("image/jpeg", 0.7).split(",")[1];
+        const pm = isZh ? "盲人導航眼睛，用台灣繁體中文口語50字內說出前方障礙物與招牌文字。" : "Eyes for blind person. Describe obstacles and text in 30 words.";
         const host = String.fromCharCode(104,116,116,112,115,58,47,47,103,101,110,101,114,97,116,105,118,101,108,97,110,103,117,97,103,101,46,103,111,111,103,108,101,97,112,105,115,46,99,111,109);
-        const res = await fetch(`${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${k}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: "你是盲人導航眼睛，用台灣繁體中文口語50字內簡短說出前方障礙物、階梯與招牌文字。" }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }] }) });
-        const d = await res.json(), rep = d?.candidates?.[0]?.content?.parts?.[0]?.text || "無法辨識";
-        st.innerText = "🤖 " + rep; speak(rep, 1, 2);
-      } catch (e) { speak(sum, 1); }
+        const res = await fetch(`${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${k}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: pm }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }] }) });
+        const d = await res.json(), rep = d?.candidates?.[0]?.content?.parts?.[0]?.text || (isZh ? "無法辨識" : "No result");
+        st.innerText = "🤖 " + rep; speak(rep, lang, 1, 2);
+      } catch (e) { speak(sum, lang, 1); }
     }
 
     function whereAmI() {
-      speak("正在查詢位置", 1);
+      const isZh = lang === "zh-TW"; speak(isZh ? "查詢位置中" : "Checking location", lang, 1);
       navigator.geolocation.getCurrentPosition(async (p) => {
         try {
           const osm = String.fromCharCode(104,116,116,112,115,58,47,47,110,111,109,105,110,97,116,105,109,46,111,112,101,110,115,116,114,101,101,116,109,97,112,46,111,114,103);
-          const a = (await (await fetch(`${osm}/reverse?format=json&lat=${p.coords.latitude}&lon=${p.coords.longitude}&accept-language=zh-TW`)).json()).address || {};
-          const msg = `你現在大約在：${a.city || a.county || ""}${a.suburb || a.town || a.district || ""}${a.road || "附近"}`;
-          st.innerText = "📍 " + msg; speak(msg, 1, 2);
-        } catch (e) { speak(`緯度${p.coords.latitude.toFixed(4)}，經度${p.coords.longitude.toFixed(4)}`, 1, 2); }
-      }, () => speak("無法取得定位", 1, 2));
+          const a = (await (await fetch(`${osm}/reverse?format=json&lat=${p.coords.latitude}&lon=${p.coords.longitude}&accept-language=${lang}`)).json()).address || {};
+          const msg = isZh ? `你大約在：${a.city || a.county || ""}${a.suburb || a.town || a.district || ""}${a.road || "附近"}` : `Near ${a.road || ""}, ${a.suburb || a.city || "your GPS"}`;
+          st.innerText = "📍 " + msg; speak(msg, lang, 1, 2);
+        } catch (e) { speak(`Lat ${p.coords.latitude.toFixed(4)}`, lang, 1, 2); }
+      }, () => speak(isZh ? "定位失敗" : "GPS failed", lang, 1, 2));
     }
 
     function sos() {
       navigator.geolocation.getCurrentPosition((p) => {
         const map = String.fromCharCode(104,116,116,112,115,58,47,47,109,97,112,115,46,103,111,111,103,108,101,46,99,111,109);
-        const txt = `🆘 我需要協助，目前位置：${map}/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
-        navigator.share ? navigator.share({ text: txt }) : (navigator.clipboard?.writeText(txt), speak("已複製位置連結", 1, 2));
+        const txt = `🆘 Help / 求救：${map}/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
+        navigator.share ? navigator.share({ text: txt }) : (navigator.clipboard?.writeText(txt), speak(lang === "zh-TW" ? "已複製位置" : "Copied", lang, 1, 2));
       });
     }
 
     function inj(u) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
     zone.onclick = () => askAi();
     start.onclick = async () => {
-      start.disabled = true; st.innerText = "正在啟動中文導航..."; speak("正在啟動中文導航", 1);
+      start.disabled = true; st.innerText = "啟動中 / Starting...";
       try {
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
         v.srcObject = s; await new Promise(r => { v.onloadedmetadata = () => { v.play(); r(); }; });
@@ -117,26 +113,28 @@
         await inj(h1 + "@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
         await tf.ready(); const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
         start.style.display = "none"; document.getElementById("row").style.display = "none"; zone.style.display = "flex";
-        st.innerText = "✅ 中文語音導航已啟動"; initMic(); speak("中文語音導航已啟動。請直接說：看路、我在哪、或求救", 1);
+        st.innerText = "🗣️ 你好，講什麼語言？\nHello, Chinese or English?";
+        initMic();
+        speak("你好，請問要使用中文，還是英文？", "zh-TW", 1, 1, () => { speak("Hello, Chinese or English?", "en-US", 1, 1, () => { if (rec && !lis) { try { rec.start(); } catch (e) {} } }); });
         async function loop() {
-          if (v.readyState >= 2) {
+          if (v.readyState >= 2 && chosen) {
             c.width = v.videoWidth; c.height = v.videoHeight;
             const preds = await model.detect(v, 5, 0.38); ctx.clearRect(0, 0, c.width, c.height);
-            const area = c.width * c.height; let top = null, hi = 0, list = [];
+            const area = c.width * c.height, isZh = lang === "zh-TW"; let top = null, hi = 0, list = [];
             preds.forEach(p => {
               const [bx, by, bw, bh] = p.bbox, rat = (bw * bh) / area, rx = (bx + bw / 2) / c.width;
-              const pos = rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方";
-              let u = rat > 0.22 ? 2 : rat > 0.08 ? 1 : 0; const nm = LB[p.class] || p.class;
-              list.push(`${pos}有${nm}`); ctx.strokeStyle = u === 2 ? "#ff1744" : "#00e676"; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh);
-              if (u > hi) { hi = u; top = `${u === 2 ? "危險！極度靠近，" : "靠近，"}${pos}有${nm}`; }
+              const pos = isZh ? (rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方") : (rx < 0.35 ? "left" : rx > 0.65 ? "right" : "ahead");
+              let u = rat > 0.22 ? 2 : rat > 0.08 ? 1 : 0; const nm = isZh ? (LB[p.class] || p.class) : p.class;
+              list.push(isZh ? `${pos}有${nm}` : `${nm} ${pos}`); ctx.strokeStyle = u === 2 ? "#ff1744" : "#00e676"; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh);
+              if (u > hi) { hi = u; top = isZh ? `${u === 2 ? "危險！極度靠近，" : "靠近，"}${pos}有${nm}` : `${u === 2 ? "Danger! Very close, " : "Close, "}${nm} ${pos}`; }
             });
-            sum = list.length ? "偵測到：" + list.join("，") : "正前方沒有明顯障礙物";
-            if (top) { st.innerText = top; speak(top, 0, hi); }
+            sum = list.length ? (isZh ? "偵測到：" + list.join("，") : "Detected: " + list.join(", ")) : (isZh ? "正前方沒有明顯障礙物" : "No obstacles ahead");
+            if (top) { st.innerText = top; speak(top, lang, 0, hi); }
           }
           requestAnimationFrame(loop);
         }
         loop();
-      } catch (e) { start.disabled = false; st.innerText = "❌ 失敗：" + e.message; }
+      } catch (e) { start.disabled = false; st.innerText = "❌ " + e.message; }
     };
   </script>
 </body>
