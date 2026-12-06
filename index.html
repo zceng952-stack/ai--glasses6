@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AI Voice Nav (v19 Auto-Grab)</title>
+  <title>AI Voice Nav (v20 Smart-Filter)</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
     body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; }
@@ -24,11 +24,11 @@
 <body>
   <video id="v" playsinline muted></video><canvas id="c"></canvas>
   <div id="ui">
-    <div id="box"><div id="st">點擊大按鈕啟動｜Tap to Start</div><div id="mic">🎙️ 自動判定拿取＋一指打斷就緒 (v19)</div></div>
+    <div id="box"><div id="st">點擊大按鈕啟動｜Tap to Start</div><div id="mic">🎙️ 障礙物／桌面小物自動分流就緒 (v20)</div></div>
     <div id="row"><input type="password" id="key" placeholder="選填：Gemini API Key" /><button id="save">記憶</button></div>
     <button id="start">🎙️ 點擊啟動｜Tap to Start</button>
     <div id="nav">
-      <div id="zone">👆 點一下螢幕：打斷說話並下指令<br><br>說「幫我拿杯子」→ AI 自動盯著你的手<br>抓到會自動喊「拿到了！」</div>
+      <div id="zone">👆 點一下螢幕：打斷說話並下指令<br><br>走路只報「會撞到的障礙物」<br>桌面小物靜音，說「幫我拿杯子」才啟動引導</div>
       <button id="gpsBtn">📍 我現在在哪裡？（點擊報地址）</button>
     </div>
   </div>
@@ -37,6 +37,7 @@
     if (localStorage.getItem("gk")) keyIn.value = localStorage.getItem("gk");
     document.getElementById("save").onclick = () => { const val = keyIn.value.trim(); val ? localStorage.setItem("gk", val) : localStorage.removeItem("gk"); speak("已記住", "zh-TW", 1); };
     const LB = { person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車", "traffic light": "紅綠燈", dog: "狗", cat: "貓", backpack: "背包", umbrella: "雨傘", bottle: "瓶子", cup: "杯子", chair: "椅子", couch: "沙發", "potted plant": "盆栽", bed: "床", "dining table": "桌子", tv: "螢幕", laptop: "筆電", mouse: "滑鼠", remote: "遙控器", keyboard: "鍵盤", "cell phone": "手機", book: "書本", scissors: "剪刀", door: "門" };
+    const HAZARDS = new Set(["person", "bicycle", "car", "motorcycle", "bus", "truck", "dog", "chair", "couch", "potted plant", "bed", "dining table", "door"]);
     const REAL_H = { person: 1.7, bicycle: 1.1, car: 1.5, motorcycle: 1.15, bus: 3.1, truck: 2.8, "traffic light": 0.8, dog: 0.5, cat: 0.3, backpack: 0.45, umbrella: 0.8, bottle: 0.22, cup: 0.12, chair: 0.85, couch: 0.85, "potted plant": 0.6, bed: 0.6, "dining table": 0.75, tv: 0.5, laptop: 0.25, mouse: 0.08, remote: 0.15, keyboard: 0.15, "cell phone": 0.15, book: 0.22, scissors: 0.18, door: 2.0 };
     const FIND_MAP = { "杯": "cup", "水": "bottle", "瓶": "bottle", "手機": "cell phone", "電話": "cell phone", "椅": "chair", "桌": "dining table", "包": "backpack", "傘": "umbrella", "書": "book", "遙控": "remote", "滑鼠": "mouse", "筆電": "laptop", "電腦": "laptop", "剪刀": "scissors", "門": "door" };
     let lang = "zh-TW", chosen = false, busy = 0, paused = 0, sum = "", rec = null, lis = 0, curAudio = null, manualListening = false;
@@ -79,7 +80,6 @@
       if (rec) { try { rec.stop(); } catch (e) {} setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 150); }
       else askAi();
     }
-
     function initMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { chosen = true; mic.innerText = "⚠️ 可點螢幕直接看路"; return; }
@@ -106,10 +106,11 @@
           return;
         }
         if (cmd.includes("哪") || cmd.includes("位置") || cmd.includes("地址") || cmd.includes("where")) whereAmI();
-        else if (cmd.includes("看") || cmd.includes("讀") || cmd.includes("字") || cmd.includes("什麼") || cmd.includes("look") || cmd.includes("read")) askAi();
+        else if (cmd.includes("看") || cmd.includes("讀") || cmd.includes("字") || cmd.includes("什麼") || cmd.includes("桌上") || cmd.includes("look") || cmd.includes("read")) askAi();
         else if (cmd.includes("救") || cmd.includes("help") || cmd.includes("sos")) sos();
       };
     }
+
     async function askAi() {
       const k = keyIn.value.trim(), isZh = lang === "zh-TW";
       if (!k) { st.innerText = sum; speak(sum, lang, 1); return; }
@@ -149,7 +150,6 @@
     function inj(u) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
     gpsBtn.onclick = () => whereAmI();
     zone.onclick = () => interruptAndListen();
-
     start.onclick = async () => {
       start.disabled = true; st.innerText = "啟動中 / Starting...";
       if ("geolocation" in navigator) navigator.geolocation.getCurrentPosition(() => {}, () => {}, { enableHighAccuracy: true });
@@ -163,6 +163,7 @@
         start.style.display = "none"; document.getElementById("row").style.display = "none"; nav.style.display = "flex";
         st.innerText = "🗣️ 你好，講什麼語言？\nHello, Chinese or English?"; initMic();
         speak("你好，請問要使用中文，還是英文？", "zh-TW", 1, 1, () => { speak("Hello, Chinese or English?", "en-US", 1, 1, () => { if (rec && !lis) { try { rec.start(); } catch (e) {} } }); });
+
         async function loop() {
           if (v.readyState >= 2 && chosen) {
             c.width = v.videoWidth; c.height = v.videoHeight;
@@ -171,19 +172,22 @@
             preds.forEach(p => {
               const [bx, by, bw, bh] = p.bbox, rx = (bx + bw / 2) / c.width, distM = estimateMeters(p.class, bh, c.height);
               const pos = isZh ? (rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方") : (rx < 0.35 ? "left" : rx > 0.65 ? "right" : "ahead");
-              const isTarget = targetClass && p.class === targetClass, isClose = distM <= 2.2, nm = isZh ? (LB[p.class] || p.class) : p.class, key = `${p.class}_${pos}`; seen.add(key);
-              if (p.class === "person") handBox = { bx, by, bw, bh, rx };
+              const isTarget = targetClass && p.class === targetClass, isHazard = HAZARDS.has(p.class), isClose = distM <= 2.2, nm = isZh ? (LB[p.class] || p.class) : p.class, key = `${p.class}_${pos}`;
+              if (isHazard) seen.add(key);
+              if (p.class === "person" && (by + bh) >= c.height * 0.75) handBox = { bx, by, bw, bh, rx };
               if (isTarget && (!targetPred || distM < targetPred.distM)) targetPred = { rx, distM, bx, by, bw, bh };
               list.push(isZh ? `${pos} ${distM}公尺有${nm}` : `${nm} ${distM}m ${pos}`);
-              ctx.strokeStyle = isTarget ? "#00b0ff" : (isClose ? "#ff1744" : "#00e676"); ctx.lineWidth = isTarget ? 6 : 4; ctx.strokeRect(bx, by, bw, bh);
-              if (!targetClass && isClose) {
+              ctx.strokeStyle = isTarget ? "#00b0ff" : (isHazard && isClose ? "#ff1744" : "#00e676"); ctx.lineWidth = isTarget ? 6 : (isHazard && isClose ? 4 : 2); ctx.strokeRect(bx, by, bw, bh);
+              if (!targetClass && isHazard && isClose) {
                 const prev = objState[key];
-                if (!prev || distM <= prev.lastDist - 0.4) { objState[key] = { lastDist: distM, lastSeen: now }; if (!approachAlert) approachAlert = isZh ? (prev ? `還在靠近，${pos} ${distM} 公尺有${nm}` : `注意，${pos} ${distM} 公尺有${nm}`) : (prev ? `Approaching, ${nm} ${distM}m ${pos}` : `Watch out, ${nm} ${distM}m ${pos}`); }
-                else prev.lastSeen = now;
+                if (!prev || distM <= prev.lastDist - 0.4) {
+                  objState[key] = { lastDist: distM, lastSeen: now };
+                  if (!approachAlert) approachAlert = isZh ? (prev ? `還在靠近，${pos} ${distM} 公尺有${nm}` : `注意，${pos} ${distM} 公尺有${nm}`) : (prev ? `Approaching, ${nm} ${distM}m ${pos}` : `Watch out, ${nm} ${distM}m ${pos}`);
+                } else prev.lastSeen = now;
               }
             });
             for (const k in objState) { if (!seen.has(k) && now - objState[k].lastSeen > 3000) delete objState[k]; }
-            sum = list.length ? (isZh ? "目前前方：" + list.join("，") : "Ahead: " + list.join(", ")) : (isZh ? "正前方沒有明顯障礙物" : "No obstacles");
+            sum = list.length ? (isZh ? "目前前方：" + list.join("，") : "Ahead: " + list.join(", ")) : (isZh ? "正前方沒有明顯物體" : "Nothing ahead");
 
             if (targetClass) {
               if (targetPred) {
@@ -192,7 +196,7 @@
                 const isTouching = handBox && !(handBox.bx > targetPred.bx + targetPred.bw || handBox.bx + handBox.bw < targetPred.bx || handBox.by > targetPred.by + targetPred.bh || handBox.by + handBox.bh < targetPred.by);
                 if (isTouching && targetPred.distM <= 0.6) {
                   if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
-                  const okMsg = isZh ? `太好了！你的手已經碰到並拿到${targetName}了！` : `Great! You grabbed the ${targetName}!`;
+                  const okMsg = isZh ? `太好了！你已經拿到${targetName}了！` : `Great! You grabbed the ${targetName}!`;
                   st.innerText = "🎉 " + okMsg; speak(okMsg, lang, 1, 2); targetClass = null; wasNearTarget = false;
                 } else if (now - lastGuideT > 2800) {
                   lastGuideT = now; const { rx, distM } = targetPred;
@@ -206,7 +210,7 @@
                 }
               } else if (wasNearTarget) {
                 missFrames++;
-                if (missFrames >= 6) {
+                if (missFrames >= 5) {
                   if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
                   const okMsg = isZh ? `你已經拿到${targetName}了！` : `You got the ${targetName}!`;
                   st.innerText = "🎉 " + okMsg; speak(okMsg, lang, 1, 2); targetClass = null; wasNearTarget = false; missFrames = 0;
@@ -214,7 +218,7 @@
               }
             } else if (approachAlert) { st.innerText = "⚠️ " + approachAlert; speak(approachAlert, lang, 0, 2); }
           }
-          requestAnimationFrame(loop);
+          setTimeout(() => requestAnimationFrame(loop), targetClass ? 120 : 220);
         }
         loop();
       } catch (e) { start.disabled = false; st.innerText = "❌ " + e.message; }
