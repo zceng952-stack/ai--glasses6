@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AI Smart Nav (v30 Ultimate)</title>
+  <title>AI Smart Nav (v31 Hand Tracking)</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; overflow: hidden; background: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #fff; }
@@ -43,7 +43,7 @@
         </div>
       </div>
       <div id="st">點擊大按鈕啟動｜Tap to Start</div>
-      <div id="mic">🚀 v30 終極全感官版（聲納+陀螺儀+軌跡預判+耳機鍵）</div>
+      <div id="mic">🖐️ v31 雙腦+精準手部骨架追蹤版就緒</div>
     </div>
 
     <button id="start">🎙️ 點擊啟動｜Tap to Start</button>
@@ -52,9 +52,9 @@
       <div id="zone">
         <div>👆 點擊螢幕 / 按耳機鍵隨時發問</div>
         <div id="subHint">
-          • 問「前面有什麼 / 幫我找水瓶」<br>
-          • 手機舉高自動讀招牌與門牌<br>
-          • 支援台幣鈔票、藥袋、紅綠燈辨識
+          • 說「幫我找水瓶/手機」啟動手部追蹤導引<br>
+          • 伸出手即可精準指引上下左右抓取<br>
+          • 手機舉高自動讀招牌與門牌
         </div>
       </div>
       <div id="bottomRow">
@@ -67,12 +67,12 @@
 
   <script>
     // ==========================================
-    // 0. 單檔動態 PWA 離線快取註冊 (加速二次開啟)
+    // 0. 單檔動態 PWA 離線快取註冊
     // ==========================================
     (function setupDynamicPWA() {
       try {
         const manifest = {
-          name: "AI Smart Nav Ultimate",
+          name: "AI Smart Nav Hand Pro",
           short_name: "AI導盲",
           start_url: location.href,
           display: "standalone",
@@ -87,7 +87,7 @@
 
         if ("serviceWorker" in navigator && location.protocol === "https:") {
           const swCode = `
-            const CACHE = 'ai-nav-v30';
+            const CACHE = 'ai-nav-v31';
             self.addEventListener('install', e => self.skipWaiting());
             self.addEventListener('activate', e => e.waitUntil(clients.claim()));
             self.addEventListener('fetch', e => {
@@ -170,7 +170,7 @@
     const FIND_MAP = {
       "杯": "cup", "水": "bottle", "瓶": "bottle", "手機": "cell phone", "電話": "cell phone",
       "遙控": "remote", "包": "backpack", "袋": "handbag", "行李": "suitcase", "書": "book",
-      "筆電": "laptop", "電腦": "laptop", "傘": "umbrella", "鑰匙": "remote"
+      "筆電": "laptop", "電腦": "laptop", "傘": "umbrella", "鑰匙": "remote", "碗": "bowl"
     };
 
     let lang = "zh-TW", chosen = false, busy = 0, rec = null, lis = 0, curAudio = null, manualListening = false;
@@ -178,12 +178,98 @@
     let currentSummary = "目前前方很空曠", bestPathAdvice = "前方通道暢通，可直行", lightStatus = "光線正常";
     const spokenCooldown = {};
     let busyTimer = null;
-
-    // 追蹤上一幀物件面積（計算逼近速度）
     let prevObjects = [];
 
     // ==========================================
-    // 3. Web Audio API 3D 空間聲納雷達
+    // 3. 專屬手部追蹤引擎狀態 (MediaPipe Hands)
+    // ==========================================
+    let handsModel = null;
+    let latestHand = null; // 儲存即時手部座標 { x, y, rx, ry, bx, by, bw, bh, time }
+    let handBusy = false;
+
+    async function initHandTracker() {
+      try {
+        const cdn = "https://jsdelivr.net";
+        await inj(cdn + "hands.js");
+        handsModel = new Hands({
+          locateFile: (file) => cdn + file
+        });
+        handsModel.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 0, // 0 為輕量極速版，適合手機端即時追蹤
+          minDetectionConfidence: 0.55,
+          minTrackingConfidence: 0.5
+        });
+        handsModel.onResults((results) => {
+          handBusy = false;
+          if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const lm = results.multiHandLandmarks[0];
+            // 取「食指指尖 (#8)」與「中指指根掌心 (#9)」的中點作為精準抓取點
+            const grabX = (lm[8].x + lm[9].x) / 2;
+            const grabY = (lm[8].y + lm[9].y) / 2;
+
+            // 計算整隻手的包圍框 (Bounding Box)
+            let minX = 1, minY = 1, maxX = 0, maxY = 0;
+            lm.forEach(pt => {
+              if (pt.x < minX) minX = pt.x;
+              if (pt.y < minY) minY = pt.y;
+              if (pt.x > maxX) maxX = pt.x;
+              if (pt.y > maxY) maxY = pt.y;
+            });
+
+            latestHand = {
+              rx: grabX,
+              ry: grabY,
+              bx: minX * c.width,
+              by: minY * c.height,
+              bw: (maxX - minX) * c.width,
+              bh: (maxY - minY) * c.height,
+              landmarks: lm,
+              time: Date.now()
+            };
+          } else {
+            // 若超過 400ms 沒看到手才清除狀態，避免單幀閃爍
+            if (latestHand && Date.now() - latestHand.time > 400) {
+              latestHand = null;
+            }
+          }
+        });
+      } catch (e) {
+        console.warn("Hand tracker fallback:", e);
+      }
+    }
+
+    // 繪製手部骨架與抓取準星
+    function drawHandOverlay(hand) {
+      if (!hand || !hand.landmarks) return;
+      ctx.save();
+      // 畫出整隻手的黃色感應框
+      ctx.strokeStyle = "#ffea00";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(hand.bx, hand.by, hand.bw, hand.bh);
+      ctx.setLineDash([]);
+
+      // 畫出關鍵關節點
+      ctx.fillStyle = "#ffea00";
+      hand.landmarks.forEach(pt => {
+        ctx.beginPath();
+        ctx.arc(pt.x * c.width, pt.y * c.height, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 畫出核心抓取準星（紅心黃圈）
+      const gx = hand.rx * c.width, gy = hand.ry * c.height;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 12, 0, Math.PI * 2);
+      ctx.strokeStyle = "#ff1744";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ==========================================
+    // 4. Web Audio API 3D 空間聲納雷達
     // ==========================================
     let audioCtx = null, sonarEnabled = true, lastBeepTime = 0;
 
@@ -196,9 +282,8 @@
 
     function playSpatialPing(panX, distM) {
       if (!sonarEnabled || !audioCtx || busy || manualListening) return;
-      if (distM > 1.8) return; // 超過 1.8 公尺不發出聲納，避免吵雜
+      if (distM > 1.8) return;
 
-      // 距離越近，間隔越短 (0.3m -> 180ms, 1.8m -> 950ms)
       const interval = Math.max(180, Math.min(950, distM * 520));
       const now = Date.now();
       if (now - lastBeepTime < interval) return;
@@ -210,7 +295,6 @@
         const gain = audioCtx.createGain();
         const panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
 
-        // 距離越近音調稍微越高 (320Hz ~ 680Hz)，溫和正弦波不刺耳
         osc.type = "sine";
         osc.frequency.setValueAtTime(Math.max(320, 720 - distM * 220), audioCtx.currentTime);
 
@@ -219,7 +303,6 @@
         gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
 
         if (panner) {
-          // panX 範圍 -1 (全左) 到 +1 (全右)
           panner.pan.setValueAtTime(Math.max(-1, Math.min(1, panX)), audioCtx.currentTime);
           osc.connect(gain).connect(panner).connect(audioCtx.destination);
         } else {
@@ -232,15 +315,14 @@
     }
 
     // ==========================================
-    // 4. 手機陀螺儀三段視角切換 (抬頭/平視/低頭)
+    // 5. 手機陀螺儀三段視角切換
     // ==========================================
-    let currentPosture = "LEVEL"; // "UP" (看招牌), "LEVEL" (平視導航), "DOWN" (看地面)
+    let currentPosture = "LEVEL";
     let upHoldTimer = null, lastAutoReadTime = 0;
 
     function initOrientation() {
       const handleOrientation = (e) => {
         if (e.beta === null) return;
-        // beta: 手機直立拿著時約 70~90度；平放桌面為 0度；往後仰(舉高看招牌) > 110度；往前傾(低頭看地面) < 45度
         const beta = e.beta;
         let newPosture = "LEVEL";
         if (beta > 112) newPosture = "UP";
@@ -251,9 +333,8 @@
           if (newPosture === "UP") {
             postureTag.innerText = "⬆️ 抬頭讀字模式";
             clearTimeout(upHoldTimer);
-            // 手機舉高穩定 1.2 秒後，自動觸發雲端讀招牌/門牌（冷卻 12 秒）
             upHoldTimer = setTimeout(() => {
-              if (currentPosture === "UP" && Date.now() - lastAutoReadTime > 12000 && !busy) {
+              if (currentPosture === "UP" && !targetClass && Date.now() - lastAutoReadTime > 12000 && !busy) {
                 lastAutoReadTime = Date.now();
                 smartLook(lang === "zh-TW" ? "請直接唸出上方招牌、路標或門牌的文字" : "Read the sign or text above");
               }
@@ -278,11 +359,10 @@
     }
 
     // ==========================================
-    // 5. 藍牙耳機實體按鍵喚醒 (Media Session API)
+    // 6. 藍牙耳機實體按鍵喚醒
     // ==========================================
     function initHeadsetTrigger() {
       try {
-        // 建立 1 秒極小聲循環音訊讓瀏覽器將耳機按鍵事件綁定到此網頁
         const silentWav = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
         const bgAudio = new Audio(silentWav);
         bgAudio.loop = true;
@@ -305,7 +385,7 @@
     }
 
     // ==========================================
-    // 6. 防休眠、光線檢測與語音核心
+    // 7. 防休眠、光線檢測與語音核心
     // ==========================================
     async function keepScreenAwake() {
       try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch (e) {}
@@ -366,7 +446,7 @@
         const ut = new SpeechSynthesisUtterance(txt);
         ut.lang = l;
         if (vo) ut.voice = vo;
-        ut.rate = 1.22;
+        ut.rate = 1.25;
         ut.onend = ut.onerror = done;
         speechSynthesis.speak(ut);
         return;
@@ -424,7 +504,7 @@
         if (!chosen) chosen = true;
 
         if (targetClass && /拿到|取消|不用|停止|cancel/i.test(cmd)) {
-          targetClass = null; wasNearTarget = false;
+          targetClass = null; wasNearTarget = false; latestHand = null;
           speak(lang === "zh-TW" ? "好的，已取消尋物" : "Cancelled", lang, 1); return;
         }
         if (/哪邊能走|怎麼走|路況|通道|path|way/i.test(cmd)) {
@@ -437,8 +517,8 @@
           if (fc) {
             targetClass = fc;
             targetName = lang === "zh-TW" ? (LB[fc] || fc) : fc;
-            lastGuideT = 0; wasNearTarget = false; missFrames = 0;
-            speak(lang === "zh-TW" ? `好，我幫你盯著${targetName}，請慢慢移動鏡頭` : `Finding ${targetName}`, lang, 1);
+            lastGuideT = 0; wasNearTarget = false; missFrames = 0; latestHand = null;
+            speak(lang === "zh-TW" ? `好，啟動手部追蹤找${targetName}，請伸出你的手` : `Tracking hand to find ${targetName}`, lang, 1);
           } else {
             smartLook(cmd);
           }
@@ -451,20 +531,14 @@
     }
 
     // ==========================================
-    // 7. 雙腦競速雲端 AI 深度環境與文字解析
+    // 8. 雙腦競速雲端 AI
     // ==========================================
     async function smartLook(question) {
       const isZh = lang === "zh-TW";
-      const isBasicLook = /^(前面|眼前|桌上|周圍|四周)?(有什麼|有啥|什麼東西|看前面|看一下)$|what.*(ahead|front|table)/i.test(question.trim());
       if (!GEMINI_KEY && !OPENAI_KEY) {
         const fallback = `${currentSummary}。${bestPathAdvice}`;
         st.innerText = "⚡ " + fallback;
         speak(fallback, lang, 1, 1);
-        return;
-      }
-      if (isBasicLook && !GEMINI_KEY && !OPENAI_KEY) {
-        st.innerText = "⚡ " + currentSummary;
-        speak(currentSummary, lang, 1, 1);
         return;
       }
 
@@ -584,13 +658,12 @@
     zone.onclick = () => interruptAndListen();
 
     // ==========================================
-    // 8. 啟動主引擎與即時空間感知迴圈
+    // 9. 啟動主引擎與雙模型即時追蹤迴圈
     // ==========================================
     start.onclick = async () => {
       start.disabled = true;
-      st.innerText = "啟動感測器與 AI 模型中...\nStarting Sensors & AI...";
+      st.innerText = "啟動相機、手部追蹤與 AI 模型中...\nStarting Camera, Hand Tracking & AI...";
 
-      // 喚醒 Web Audio Context 與螢幕常亮
       try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
       keepScreenAwake();
       initOrientation();
@@ -611,6 +684,9 @@
         await inj(h1 + "@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
         await tf.ready();
         const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+
+        // 背景非同步載入手部追蹤模型，不卡住開機速度
+        initHandTracker();
 
         start.style.display = "none";
         nav.style.display = "flex";
@@ -635,23 +711,33 @@
               lightStatus = checkBrightness(ctx, c.width, c.height);
             }
 
+            // 只有在「尋物模式 (targetClass)」啟動時，才送影格給 MediaPipe Hands 追蹤手部
+            if (targetClass && handsModel && !handBusy) {
+              handBusy = true;
+              handsModel.send({ image: v }).catch(() => { handBusy = false; });
+            }
+
             const preds = await model.detect(v, 8, 0.36);
             ctx.clearRect(0, 0, c.width, c.height);
 
+            // 若處於尋物模式且有偵測到手，畫出黃色手部骨架與準星
+            if (targetClass && latestHand) {
+              drawHandOverlay(latestHand);
+            }
+
             const isZh = lang === "zh-TW", now = Date.now();
-            let targetPred = null, handBox = null, tableObj = null;
+            let targetPred = null, tableObj = null;
             const onTableNames = new Set(), bigList = [];
             const nearSummary = [], farSummary = [];
             const currentObjects = [];
 
-            // 左、中、右三通道最近障礙物距離（用於計算可通行路徑）
             let minLeftDist = 99, minCenterDist = 99, minRightDist = 99;
             let closestRadarObj = null;
 
             preds.forEach(p => {
               const [bx, by, bw, bh] = p.bbox;
               const cx = bx + bw / 2, cy = by + bh / 2;
-              const rx = cx / c.width;
+              const rx = cx / c.width, ry = cy / c.height;
               const area = bw * bh;
               const distM = estimateMeters(p.class, bh, c.height);
               const pos = isZh
@@ -659,19 +745,17 @@
                 : (rx < 0.35 ? "on your left" : rx > 0.65 ? "on your right" : "straight ahead");
               const nm = isZh ? (LB[p.class] || p.class) : p.class;
 
-              // 1. 動態逼近速度偵測 (比對上一幀同類別且位置相近的物件面積變化)
               let isFastApproaching = false;
               if (MOVING_CLASSES.has(p.class) && distM <= 3.8) {
                 const match = prevObjects.find(prev =>
                   prev.cls === p.class && Math.abs(prev.rx - rx) < 0.18 && (now - prev.t) < 600
                 );
-                if (match && area > match.area * 1.28) { // 面積在短時間內暴增 28% 以上
+                if (match && area > match.area * 1.28) {
                   isFastApproaching = true;
                 }
               }
               currentObjects.push({ cls: p.class, rx, area, t: now });
 
-              // 2. 更新三通道安全距離與空間聲納最近物體
               if (BIG_OBSTACLES.has(p.class)) {
                 if (rx < 0.35) minLeftDist = Math.min(minLeftDist, distM);
                 else if (rx > 0.65) minRightDist = Math.min(minRightDist, distM);
@@ -682,14 +766,12 @@
                 }
               }
 
-              // 3. 組合環境摘要
               const itemDesc = isZh ? `${pos}${distM}公尺有${nm}` : `${nm} ${distM}m ${pos}`;
               if (distM <= 1.5) nearSummary.push(itemDesc);
               else if (distM <= 5.0) farSummary.push(itemDesc);
 
-              if (p.class === "person" && (by + bh) >= c.height * 0.75) handBox = { bx, by, bw, bh, rx };
               if (targetClass && p.class === targetClass && (!targetPred || distM < targetPred.distM)) {
-                targetPred = { rx, distM, bx, by, bw, bh };
+                targetPred = { rx, ry, distM, bx, by, bw, bh };
               }
 
               if (p.class === "dining table" && distM <= 2.5) tableObj = { pos, distM, bx, by, bw, bh };
@@ -698,7 +780,6 @@
                 bigList.push({ cls: p.class, nm, pos, distM, isFastApproaching });
               }
 
-              // 4. 繪製視覺框線（快速逼近紫紅色粗框、1公尺內紅框、一般警告橘框、安全綠框）
               ctx.strokeStyle = (targetClass && p.class === targetClass) ? "#00b0ff"
                 : isFastApproaching ? "#d500f9"
                 : (BIG_OBSTACLES.has(p.class) && distM <= 1.0 ? "#ff1744"
@@ -709,12 +790,10 @@
 
             prevObjects = currentObjects;
 
-            // 觸發 3D 空間聲納雷達音（非尋物模式時）
             if (!targetClass && closestRadarObj) {
               playSpatialPing(closestRadarObj.panX, closestRadarObj.distM);
             }
 
-            // 計算「可通行路線建議」
             if (minCenterDist > 2.2) {
               bestPathAdvice = isZh ? "正前方通道暢通，可直行" : "Center path is clear, go straight";
             } else if (minRightDist > minLeftDist && minRightDist > 1.8) {
@@ -725,7 +804,6 @@
               bestPathAdvice = isZh ? "前方左右皆有障礙，請放慢腳步" : "Obstacles all around, slow down";
             }
 
-            // 組合詳細環境描述
             if (isZh) {
               let parts = [`環境${lightStatus}`];
               if (nearSummary.length) parts.push(`近處注意：${nearSummary.join("、")}`);
@@ -740,49 +818,77 @@
               currentSummary = parts.join(". ");
             }
 
-            // 模式 A：精準尋物模式
+            // ==========================================
+            // 模式 A：結合 MediaPipe Hands 的精準手眼導引尋物
+            // ==========================================
             if (targetClass) {
               if (targetPred) {
                 missFrames = 0;
-                if (targetPred.distM <= 0.65) wasNearTarget = true;
-                const isTouching = handBox && !(
-                  handBox.bx > targetPred.bx + targetPred.bw ||
-                  handBox.bx + handBox.bw < targetPred.bx ||
-                  handBox.by > targetPred.by + targetPred.bh ||
-                  handBox.by + handBox.bh < targetPred.by
+                if (targetPred.distM <= 0.75) wasNearTarget = true;
+
+                // 判斷「手部關鍵點」或「手部框」是否已經碰到目標物
+                const h = latestHand;
+                const isPointInside = h && (
+                  h.rx * c.width >= targetPred.bx - 15 &&
+                  h.rx * c.width <= targetPred.bx + targetPred.bw + 15 &&
+                  h.ry * c.height >= targetPred.by - 15 &&
+                  h.ry * c.height <= targetPred.by + targetPred.bh + 15
+                );
+                const isBoxOverlap = h && !(
+                  h.bx > targetPred.bx + targetPred.bw ||
+                  h.bx + h.bw < targetPred.bx ||
+                  h.by > targetPred.by + targetPred.bh ||
+                  h.by + h.bh < targetPred.by
                 );
 
-                if (isTouching && targetPred.distM <= 0.6) {
-                  const okMsg = isZh ? `拿到了！你已經碰到${targetName}了` : `Got it! You grabbed the ${targetName}`;
+                if ((isPointInside || isBoxOverlap) && targetPred.distM <= 0.75) {
+                  const okMsg = isZh ? `拿到了！你的手已經碰到${targetName}了` : `Got it! Your hand reached the ${targetName}`;
                   st.innerText = "🎉 " + okMsg;
                   speak(okMsg, lang, 1, 3);
-                  targetClass = null; wasNearTarget = false;
-                } else if (now - lastGuideT > 2600) {
+                  targetClass = null; wasNearTarget = false; latestHand = null;
+                } else if (now - lastGuideT > 2200) { // 手部導引縮短為 2.2 秒一次，反應更即時
                   lastGuideT = now;
-                  const { rx, distM } = targetPred;
+                  const { rx, ry, distM } = targetPred;
                   let gm = "";
-                  if (handBox && distM <= 0.75) {
-                    gm = handBox.rx < rx - 0.08 ? (isZh ? `手再往右一點就是${targetName}` : `Move hand right`)
-                      : handBox.rx > rx + 0.08 ? (isZh ? `手再往左一點就是${targetName}` : `Move hand left`)
-                      : (isZh ? `對準了，往前伸手就能抓到${targetName}` : `Reach straight forward`);
-                  } else {
-                    gm = rx < 0.35 ? (isZh ? `${targetName}在左邊約 ${distM} 公尺` : `${targetName} on left, ${distM}m`)
-                      : rx > 0.65 ? (isZh ? `${targetName}在右邊約 ${distM} 公尺` : `${targetName} on right, ${distM}m`)
-                      : (isZh ? `${targetName}在正前方 ${distM} 公尺，伸手拿吧` : `${targetName} ahead ${distM}m`);
+
+                  // 如果鏡頭有看到你的手，給予精準「上下左右」手勢修正指令！
+                  if (h) {
+                    const dx = rx - h.rx; // 正值代表目標在手的右邊，負值代表目標在手的左邊
+                    const dy = ry - h.ry; // 正值代表目標在手的下方，負值代表目標在手的上方
+
+                    if (Math.abs(dx) > 0.1) {
+                      gm = dx > 0
+                        ? (isZh ? `看到你的手了，手往右移一點` : `Hand detected, move right`)
+                        : (isZh ? `看到你的手了，手往左移一點` : `Hand detected, move left`);
+                    } else if (Math.abs(dy) > 0.12) {
+                      gm = dy > 0
+                        ? (isZh ? `手再往下一點就是${targetName}` : `Move hand down`)
+                        : (isZh ? `手再往上一點就是${targetName}` : `Move hand up`);
+                    } else {
+                      gm = isZh ? `手對準了！直接往前伸手就能抓到${targetName}` : `Aligned! Reach straight forward`;
+                    }
                   }
-                  st.innerText = "🎯 " + gm;
+                  // 如果手還沒伸進鏡頭裡，先報出物品方位並提醒伸手
+                  else {
+                    gm = rx < 0.35 ? (isZh ? `${targetName}在左前方 ${distM} 公尺，請把左手伸出來` : `${targetName} on left ${distM}m, reach out hand`)
+                      : rx > 0.65 ? (isZh ? `${targetName}在右前方 ${distM} 公尺，請把右手伸出來` : `${targetName} on right ${distM}m, reach out hand`)
+                      : (isZh ? `${targetName}在正前方 ${distM} 公尺，請伸手讓我引導你` : `${targetName} ahead ${distM}m, show your hand`);
+                  }
+
+                  st.innerText = (h ? "🖐️🎯 " : "🎯 ") + gm;
                   speak(gm, lang, 1, 1);
                 }
               } else if (wasNearTarget && ++missFrames >= 5) {
                 const okMsg = isZh ? `你已經拿到${targetName}了！` : `You got the ${targetName}!`;
                 st.innerText = "🎉 " + okMsg;
                 speak(okMsg, lang, 1, 3);
-                targetClass = null; wasNearTarget = false; missFrames = 0;
+                targetClass = null; wasNearTarget = false; missFrames = 0; latestHand = null;
               }
             }
-            // 模式 B：日常避障、動態預判與路徑引導（抬頭讀字模式時暫停自動避障吵雜播報）
+            // ==========================================
+            // 模式 B：日常避障、動態預判與路徑引導
+            // ==========================================
             else if (currentPosture !== "UP") {
-              // 優先順序：1.快速逼近物體 -> 2.距離最近物體
               bigList.sort((a, b) => {
                 if (a.isFastApproaching !== b.isFastApproaching) return a.isFastApproaching ? -1 : 1;
                 return a.distM - b.distM;
@@ -800,7 +906,6 @@
                   if (top.isFastApproaching) {
                     msg = isZh ? `小心！${top.pos}有${top.nm}快速靠近` : `Danger! ${top.nm} approaching fast ${top.pos}`;
                   } else if (isDanger) {
-                    // 低頭地面模式或正前方受阻時，主動附上繞行建議
                     const routeTip = (currentPosture === "DOWN" || top.pos === "正前方") ? `，${bestPathAdvice}` : "";
                     msg = isZh ? `注意！${top.pos}${top.distM}公尺有${top.nm}${routeTip}` : `Watch out! ${top.nm} ${top.distM}m ${top.pos}`;
                   } else {
@@ -821,7 +926,7 @@
               }
             }
           }
-          setTimeout(() => requestAnimationFrame(loop), targetClass ? 120 : 200);
+          setTimeout(() => requestAnimationFrame(loop), targetClass ? 110 : 200);
         }
         loop();
       } catch (e) {
