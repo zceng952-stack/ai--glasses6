@@ -3,219 +3,831 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AI Smart Nav (v24 Zero-Input)</title>
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>AI Smart Nav (v30 Ultimate)</title>
   <style>
-    * { box-sizing: border-box; user-select: none; }
-    body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; overflow: hidden; background: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #fff; }
     video, canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; opacity: 0.45; z-index: 1; }
-    #ui { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 14px; gap: 10px; }
-    #box { background: rgba(0,0,0,0.88); border: 2px solid #00e676; border-radius: 16px; padding: 14px; }
+    #ui { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 12px; gap: 10px; }
+    #box { background: rgba(0, 0, 0, 0.9); border: 2px solid #00e676; border-radius: 16px; padding: 14px; position: relative; }
+    #topTools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; }
+    .pill { background: #1e1e1e; border: 1px solid #555; color: #fff; border-radius: 20px; padding: 5px 11px; font-size: 13px; font-weight: bold; cursor: pointer; }
+    .pill.active { background: #004d40; border-color: #00e676; color: #00e676; }
     #st { font-size: 20px; font-weight: bold; color: #00e676; line-height: 1.4; }
-    #mic { font-size: 15px; font-weight: bold; color: #ffea00; margin-top: 6px; }
-    #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 26px; font-weight: bold; background: #00e676; color: #000; }
+    #mic { font-size: 14px; font-weight: bold; color: #ffea00; margin-top: 6px; }
+    #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 26px; font-weight: bold; background: #00e676; color: #000; cursor: pointer; box-shadow: 0 0 25px rgba(0, 230, 118, 0.4); }
     #nav { display: none; flex: 1; flex-direction: column; gap: 10px; }
-    #zone { flex: 2.5; border: 4px solid #00b0ff; border-radius: 20px; background: rgba(0,176,255,0.2); display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 21px; font-weight: bold; color: #fff; cursor: pointer; }
-    #gpsBtn { flex: 1; width: 100%; border: 3px solid #fff; border-radius: 20px; font-size: 22px; font-weight: bold; background: #ffea00; color: #000; cursor: pointer; }
+    #zone { flex: 2.5; border: 4px solid #00b0ff; border-radius: 20px; background: rgba(0, 176, 255, 0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 20px; font-weight: bold; color: #fff; line-height: 1.55; cursor: pointer; }
+    #subHint { font-size: 14px; color: #b3e5fc; margin-top: 8px; font-weight: normal; }
+    #bottomRow { flex: 1; display: flex; gap: 8px; }
+    .actBtn { flex: 1; border: 3px solid #fff; border-radius: 18px; font-size: 18px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; }
+    #pathBtn { background: #00e5ff; color: #000; }
+    #gpsBtn { background: #ffea00; color: #000; }
+    #sosBtn { background: #ff1744; color: #fff; }
   </style>
 </head>
 <body>
-  <video id="v" playsinline muted></video><canvas id="c"></canvas>
+  <video id="v" playsinline muted></video>
+  <canvas id="c"></canvas>
+
   <div id="ui">
-    <div id="box"><div id="st">點擊大按鈕啟動｜Tap to Start</div><div id="mic">✨ 免輸入設定＋防吵總結版就緒 (v24)</div></div>
+    <div id="box">
+      <div id="topTools">
+        <span id="postureTag" class="pill active">🧭 平視導航</span>
+        <div style="display:flex; gap:6px;">
+          <button id="sonarBtn" class="pill active">🔊 雷達:開</button>
+          <button id="cfgBtn" class="pill">⚙️ 金鑰</button>
+        </div>
+      </div>
+      <div id="st">點擊大按鈕啟動｜Tap to Start</div>
+      <div id="mic">🚀 v30 終極全感官版（聲納+陀螺儀+軌跡預判+耳機鍵）</div>
+    </div>
+
     <button id="start">🎙️ 點擊啟動｜Tap to Start</button>
+
     <div id="nav">
-      <div id="zone">🔇 經過桌子只會提醒一次「桌上有什麼」<br>講完就安靜，絕不跳針吵你<br><br>👆 點一下螢幕隨時插話問問題</div>
-      <button id="gpsBtn">📍 我現在在哪裡？（點擊報地址）</button>
+      <div id="zone">
+        <div>👆 點擊螢幕 / 按耳機鍵隨時發問</div>
+        <div id="subHint">
+          • 問「前面有什麼 / 幫我找水瓶」<br>
+          • 手機舉高自動讀招牌與門牌<br>
+          • 支援台幣鈔票、藥袋、紅綠燈辨識
+        </div>
+      </div>
+      <div id="bottomRow">
+        <button id="pathBtn" class="actBtn">🧭 哪邊能走</button>
+        <button id="gpsBtn" class="actBtn">📍 我在哪裡</button>
+        <button id="sosBtn" class="actBtn">🆘 求救</button>
+      </div>
     </div>
   </div>
+
   <script>
-    const st = document.getElementById("st"), mic = document.getElementById("mic"), start = document.getElementById("start"), nav = document.getElementById("nav"), zone = document.getElementById("zone"), gpsBtn = document.getElementById("gpsBtn"), v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
+    // ==========================================
+    // 0. 單檔動態 PWA 離線快取註冊 (加速二次開啟)
+    // ==========================================
+    (function setupDynamicPWA() {
+      try {
+        const manifest = {
+          name: "AI Smart Nav Ultimate",
+          short_name: "AI導盲",
+          start_url: location.href,
+          display: "standalone",
+          background_color: "#000000",
+          theme_color: "#000000"
+        };
+        const mBlob = new Blob([JSON.stringify(manifest)], { type: "application/json" });
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = URL.createObjectURL(mBlob);
+        document.head.appendChild(link);
 
-    // 【免手動輸入設計】支援從網址 ?key=你的金鑰 自動讀取並永久記住，畫面上完全拿掉難用的輸入框！
-    const urlKey = new URLSearchParams(location.search).get("key");
-    if (urlKey) localStorage.setItem("gk", urlKey.trim());
-    const API_KEY = localStorage.getItem("gk") || "";
+        if ("serviceWorker" in navigator && location.protocol === "https:") {
+          const swCode = `
+            const CACHE = 'ai-nav-v30';
+            self.addEventListener('install', e => self.skipWaiting());
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              if (e.request.url.includes('jsdelivr.net') || e.request.url.includes('tfhub')) {
+                e.respondWith(
+                  caches.open(CACHE).then(cache =>
+                    cache.match(e.request).then(res => res || fetch(e.request).then(netRes => {
+                      cache.put(e.request, netRes.clone());
+                      return netRes;
+                    }))
+                  )
+                );
+              }
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: "application/javascript" });
+          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        }
+      } catch (e) {}
+    })();
 
-    const LB = { person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車", dog: "狗", bottle: "水瓶", cup: "杯子", chair: "椅子", couch: "沙發", "potted plant": "盆栽", bed: "床", "dining table": "桌子", laptop: "筆電", mouse: "滑鼠", remote: "遙控器", "cell phone": "手機", book: "書本", backpack: "背包", umbrella: "雨傘", door: "門" };
-    // 大型障礙物（會撞到的） vs 桌上小物（會自動打包進桌子的描述裡，絕不單獨喊！）
-    const BIG_OBSTACLES = new Set(["person", "bicycle", "car", "motorcycle", "bus", "truck", "dog", "chair", "couch", "potted plant", "bed", "dining table", "door"]);
-    const TABLE_ITEMS = new Set(["bottle", "cup", "laptop", "mouse", "remote", "cell phone", "book", "backpack", "umbrella"]);
-    const REAL_H = { person: 1.7, bicycle: 1.1, car: 1.5, motorcycle: 1.15, bus: 3.1, truck: 2.8, dog: 0.5, chair: 0.85, couch: 0.85, "potted plant": 0.6, bed: 0.6, "dining table": 0.75, door: 2.0, bottle: 0.22, cup: 0.12, "cell phone": 0.15, remote: 0.15, laptop: 0.25, backpack: 0.45, book: 0.22 };
-    const FIND_MAP = { "杯": "cup", "水": "bottle", "瓶": "bottle", "手機": "cell phone", "遙控": "remote", "包": "backpack", "書": "book", "筆電": "laptop", "電腦": "laptop" };
+    // ==========================================
+    // 1. DOM 與金鑰安全初始化
+    // ==========================================
+    const st = document.getElementById("st"), mic = document.getElementById("mic"),
+          start = document.getElementById("start"), nav = document.getElementById("nav"),
+          zone = document.getElementById("zone"), gpsBtn = document.getElementById("gpsBtn"),
+          sosBtn = document.getElementById("sosBtn"), pathBtn = document.getElementById("pathBtn"),
+          cfgBtn = document.getElementById("cfgBtn"), sonarBtn = document.getElementById("sonarBtn"),
+          postureTag = document.getElementById("postureTag"),
+          v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
+
+    const params = new URLSearchParams(location.search);
+    const kParam = (params.get("key") || "").trim();
+    const oaiParam = (params.get("oai") || "").trim();
+    if (kParam) {
+      if (kParam.startsWith("sk-")) localStorage.setItem("oaik", kParam);
+      else localStorage.setItem("gk", kParam);
+    }
+    if (oaiParam) localStorage.setItem("oaik", oaiParam);
+    if (kParam || oaiParam) window.history.replaceState({}, document.title, location.pathname);
+
+    let GEMINI_KEY = localStorage.getItem("gk") || "";
+    let OPENAI_KEY = localStorage.getItem("oaik") || "";
+
+    cfgBtn.onclick = () => {
+      const g = prompt("輸入 Gemini API Key (留空維持不變):", GEMINI_KEY);
+      if (g !== null) { GEMINI_KEY = g.trim(); localStorage.setItem("gk", GEMINI_KEY); }
+      const o = prompt("輸入 OpenAI API Key (留空維持不變):", OPENAI_KEY);
+      if (o !== null) { OPENAI_KEY = o.trim(); localStorage.setItem("oaik", OPENAI_KEY); }
+      speak(lang === "zh-TW" ? "金鑰已儲存" : "API keys saved", lang, 1);
+    };
+
+    // ==========================================
+    // 2. 物品資料庫與全局狀態
+    // ==========================================
+    const LB = {
+      person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車",
+      dog: "狗", cat: "貓", bottle: "水瓶", cup: "杯子", bowl: "碗", chair: "椅子", couch: "沙發",
+      "potted plant": "盆栽", bed: "床", "dining table": "桌子", laptop: "筆電", mouse: "滑鼠",
+      remote: "遙控器", keyboard: "鍵盤", "cell phone": "手機", book: "書本", backpack: "背包",
+      handbag: "手提包", suitcase: "行李箱", umbrella: "雨傘", door: "門", tv: "螢幕",
+      refrigerator: "冰箱", sink: "洗手台", toilet: "馬桶", bench: "長椅", "traffic light": "紅綠燈",
+      "fire hydrant": "消防栓", "stop sign": "停車標誌"
+    };
+    const BIG_OBSTACLES = new Set([
+      "person", "bicycle", "car", "motorcycle", "bus", "truck", "dog", "chair", "couch",
+      "potted plant", "bed", "dining table", "door", "suitcase", "bench", "fire hydrant", "refrigerator"
+    ]);
+    const MOVING_CLASSES = new Set(["person", "bicycle", "car", "motorcycle", "bus", "truck", "dog"]);
+    const TABLE_ITEMS = new Set([
+      "bottle", "cup", "bowl", "laptop", "mouse", "remote", "keyboard", "cell phone", "book", "backpack", "handbag", "umbrella"
+    ]);
+    const REAL_H = {
+      person: 1.7, bicycle: 1.1, car: 1.5, motorcycle: 1.15, bus: 3.1, truck: 2.8, dog: 0.5, cat: 0.3,
+      chair: 0.85, couch: 0.85, "potted plant": 0.6, bed: 0.6, "dining table": 0.75, door: 2.0,
+      bottle: 0.22, cup: 0.12, bowl: 0.08, "cell phone": 0.15, remote: 0.15, laptop: 0.25,
+      backpack: 0.45, handbag: 0.35, suitcase: 0.65, book: 0.22, umbrella: 0.8, bench: 0.8, "fire hydrant": 0.75
+    };
+    const FIND_MAP = {
+      "杯": "cup", "水": "bottle", "瓶": "bottle", "手機": "cell phone", "電話": "cell phone",
+      "遙控": "remote", "包": "backpack", "袋": "handbag", "行李": "suitcase", "書": "book",
+      "筆電": "laptop", "電腦": "laptop", "傘": "umbrella", "鑰匙": "remote"
+    };
 
     let lang = "zh-TW", chosen = false, busy = 0, rec = null, lis = 0, curAudio = null, manualListening = false;
-    let targetClass = null, targetName = "", lastGuideT = 0, wasNearTarget = false, missFrames = 0, currentSummary = "目前前方很空曠";
-    const spokenCooldown = {}; // 場景記憶冷卻：講過的障礙物/桌子 15 秒內絕不重複吵你！
+    let targetClass = null, targetName = "", lastGuideT = 0, wasNearTarget = false, missFrames = 0;
+    let currentSummary = "目前前方很空曠", bestPathAdvice = "前方通道暢通，可直行", lightStatus = "光線正常";
+    const spokenCooldown = {};
+    let busyTimer = null;
+
+    // 追蹤上一幀物件面積（計算逼近速度）
+    let prevObjects = [];
+
+    // ==========================================
+    // 3. Web Audio API 3D 空間聲納雷達
+    // ==========================================
+    let audioCtx = null, sonarEnabled = true, lastBeepTime = 0;
+
+    sonarBtn.onclick = () => {
+      sonarEnabled = !sonarEnabled;
+      sonarBtn.innerText = sonarEnabled ? "🔊 雷達:開" : "🔇 雷達:關";
+      sonarBtn.classList.toggle("active", sonarEnabled);
+      speak(sonarEnabled ? (lang === "zh-TW" ? "空間雷達音開啟" : "Sonar on") : (lang === "zh-TW" ? "空間雷達音關閉" : "Sonar off"), lang, 1);
+    };
+
+    function playSpatialPing(panX, distM) {
+      if (!sonarEnabled || !audioCtx || busy || manualListening) return;
+      if (distM > 1.8) return; // 超過 1.8 公尺不發出聲納，避免吵雜
+
+      // 距離越近，間隔越短 (0.3m -> 180ms, 1.8m -> 950ms)
+      const interval = Math.max(180, Math.min(950, distM * 520));
+      const now = Date.now();
+      if (now - lastBeepTime < interval) return;
+      lastBeepTime = now;
+
+      try {
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+
+        // 距離越近音調稍微越高 (320Hz ~ 680Hz)，溫和正弦波不刺耳
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(Math.max(320, 720 - distM * 220), audioCtx.currentTime);
+
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.14, audioCtx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+
+        if (panner) {
+          // panX 範圍 -1 (全左) 到 +1 (全右)
+          panner.pan.setValueAtTime(Math.max(-1, Math.min(1, panX)), audioCtx.currentTime);
+          osc.connect(gain).connect(panner).connect(audioCtx.destination);
+        } else {
+          osc.connect(gain).connect(audioCtx.destination);
+        }
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.1);
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // 4. 手機陀螺儀三段視角切換 (抬頭/平視/低頭)
+    // ==========================================
+    let currentPosture = "LEVEL"; // "UP" (看招牌), "LEVEL" (平視導航), "DOWN" (看地面)
+    let upHoldTimer = null, lastAutoReadTime = 0;
+
+    function initOrientation() {
+      const handleOrientation = (e) => {
+        if (e.beta === null) return;
+        // beta: 手機直立拿著時約 70~90度；平放桌面為 0度；往後仰(舉高看招牌) > 110度；往前傾(低頭看地面) < 45度
+        const beta = e.beta;
+        let newPosture = "LEVEL";
+        if (beta > 112) newPosture = "UP";
+        else if (beta < 48) newPosture = "DOWN";
+
+        if (newPosture !== currentPosture) {
+          currentPosture = newPosture;
+          if (newPosture === "UP") {
+            postureTag.innerText = "⬆️ 抬頭讀字模式";
+            clearTimeout(upHoldTimer);
+            // 手機舉高穩定 1.2 秒後，自動觸發雲端讀招牌/門牌（冷卻 12 秒）
+            upHoldTimer = setTimeout(() => {
+              if (currentPosture === "UP" && Date.now() - lastAutoReadTime > 12000 && !busy) {
+                lastAutoReadTime = Date.now();
+                smartLook(lang === "zh-TW" ? "請直接唸出上方招牌、路標或門牌的文字" : "Read the sign or text above");
+              }
+            }, 1200);
+          } else if (newPosture === "DOWN") {
+            postureTag.innerText = "⬇️ 地面路徑模式";
+            clearTimeout(upHoldTimer);
+          } else {
+            postureTag.innerText = "🧭 平視導航";
+            clearTimeout(upHoldTimer);
+          }
+        }
+      };
+
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        DeviceOrientationEvent.requestPermission().then(res => {
+          if (res === "granted") window.addEventListener("deviceorientation", handleOrientation);
+        }).catch(() => {});
+      } else {
+        window.addEventListener("deviceorientation", handleOrientation);
+      }
+    }
+
+    // ==========================================
+    // 5. 藍牙耳機實體按鍵喚醒 (Media Session API)
+    // ==========================================
+    function initHeadsetTrigger() {
+      try {
+        // 建立 1 秒極小聲循環音訊讓瀏覽器將耳機按鍵事件綁定到此網頁
+        const silentWav = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+        const bgAudio = new Audio(silentWav);
+        bgAudio.loop = true;
+        bgAudio.volume = 0.01;
+        bgAudio.play().catch(() => {});
+
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: "AI 智慧導盲助手",
+            artist: "按耳機播放鍵隨時發問"
+          });
+          const triggerAsk = () => { interruptAndListen(); };
+          navigator.mediaSession.setActionHandler("play", triggerAsk);
+          navigator.mediaSession.setActionHandler("pause", triggerAsk);
+          navigator.mediaSession.setActionHandler("nexttrack", () => {
+            speak(bestPathAdvice, lang, 1, 1);
+          });
+        }
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // 6. 防休眠、光線檢測與語音核心
+    // ==========================================
+    async function keepScreenAwake() {
+      try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch (e) {}
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && chosen) keepScreenAwake();
+    });
 
     function estimateMeters(cls, boxH, imgH) {
       return Math.max(0.2, Math.min(15.0, Math.round((((REAL_H[cls] || 0.7) * (imgH * 0.85)) / Math.max(boxH, 10)) * 10) / 10));
     }
+
+    function checkBrightness(ctx, w, h) {
+      try {
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let sum = 0, count = 0;
+        for (let i = 0; i < data.length; i += 64) {
+          sum += (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+          count++;
+        }
+        const avg = sum / Math.max(count, 1);
+        if (avg < 45) return lang === "zh-TW" ? "光線很暗" : "very dark";
+        if (avg < 85) return lang === "zh-TW" ? "光線偏暗" : "dim light";
+        if (avg > 215) return lang === "zh-TW" ? "光線很亮" : "bright light";
+        return lang === "zh-TW" ? "光線正常" : "normal light";
+      } catch (e) { return ""; }
+    }
+
     function stopAllSpeech() {
+      clearTimeout(busyTimer);
       speechSynthesis.cancel();
       if (curAudio) { try { curAudio.pause(); curAudio.currentTime = 0; } catch (e) {} }
       busy = 0;
     }
+
     function speak(txt, l = lang, f = 0, u = 1, cb = null) {
       if ((manualListening && !f) || (busy && !f)) return;
-      if (u === 2 && navigator.vibrate) navigator.vibrate([120, 50, 120]);
+      if (u === 2 && navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      if (u === 3 && navigator.vibrate) navigator.vibrate([220, 60, 220, 60, 350]);
       if (rec && lis) { try { rec.stop(); } catch (e) {} }
       stopAllSpeech();
-      const done = () => { busy = 0; if (cb) cb(); else if (rec && !lis && !manualListening) { try { rec.start(); } catch (e) {} } };
+
+      const done = () => {
+        clearTimeout(busyTimer);
+        busy = 0;
+        if (cb) cb();
+        else if (rec && !lis && !manualListening) {
+          setTimeout(() => { try { rec.start(); } catch (e) {} }, 280);
+        }
+      };
+
       busy = 1;
+      busyTimer = setTimeout(done, Math.max(4000, txt.length * 350));
+
+      if ("speechSynthesis" in window) {
+        const vs = speechSynthesis.getVoices();
+        const vo = l === "zh-TW" ? vs.find(x => x.lang.includes("zh")) : vs.find(x => x.lang.includes("en"));
+        const ut = new SpeechSynthesisUtterance(txt);
+        ut.lang = l;
+        if (vo) ut.voice = vo;
+        ut.rate = 1.22;
+        ut.onend = ut.onerror = done;
+        speechSynthesis.speak(ut);
+        return;
+      }
+
       const ttsHost = String.fromCharCode(104,116,116,112,115,58,47,47,116,114,97,110,115,108,97,116,101,46,103,111,111,103,108,101,46,99,111,109);
       const a = new Audio(`${ttsHost}/translate_tts?ie=UTF-8&client=tw-ob&tl=${l}&q=${encodeURIComponent(txt)}`);
-      curAudio = a; a.onended = done;
-      a.onerror = () => {
-        const vs = speechSynthesis.getVoices(), vo = l === "zh-TW" ? vs.find(x => x.lang.includes("zh")) : vs.find(x => x.lang.includes("en"));
-        const ut = new SpeechSynthesisUtterance(txt); ut.lang = l; if (vo) ut.voice = vo; ut.rate = 1.15;
-        ut.onend = ut.onerror = done; speechSynthesis.speak(ut);
-      };
-      a.play().catch(a.onerror);
+      curAudio = a; a.onended = done; a.onerror = done;
+      a.play().catch(done);
     }
+
     function interruptAndListen() {
-      stopAllSpeech(); manualListening = true;
+      stopAllSpeech();
+      manualListening = true;
       if (navigator.vibrate) navigator.vibrate(80);
       mic.innerText = lang === "zh-TW" ? "👂 我在聽，請說..." : "👂 Listening...";
-      if (rec) { try { rec.stop(); } catch (e) {} setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 150); }
-      else smartLook("幫我看看前面有什麼");
+      if (rec) {
+        try { rec.stop(); } catch (e) {}
+        setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 150);
+      } else {
+        smartLook("前面有什麼");
+      }
     }
+
     function initMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { chosen = true; mic.innerText = "⚠️ 可點螢幕直接問路"; return; }
-      rec = new SR(); rec.lang = lang;
-      rec.onstart = () => { lis = 1; mic.innerText = lang === "zh-TW" ? (manualListening ? "👂 請說，我在聽..." : "🔇 靜音守護中（點螢幕說話）") : "👂 Listening..."; };
-      rec.onend = () => { lis = 0; manualListening = false; if (!busy) setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 250); };
+      rec = new SR();
+      rec.lang = lang;
+      rec.onstart = () => {
+        lis = 1;
+        mic.innerText = lang === "zh-TW"
+          ? (manualListening ? "👂 請說，我在聽..." : "🔇 靜音守護中（點螢幕/按耳機鍵說話）")
+          : "👂 Listening...";
+      };
+      rec.onend = () => {
+        lis = 0;
+        manualListening = false;
+        if (!busy) setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 300);
+      };
       rec.onerror = () => { lis = 0; manualListening = false; };
       rec.onresult = (e) => {
         manualListening = false;
-        const cmd = e.results[0][0].transcript.trim(); mic.innerText = "🗣️ 你說：" + cmd;
-        if (/中文|國語|chinese/i.test(cmd)) { lang = "zh-TW"; chosen = true; speak("好，我們用中文。經過桌子我只會提醒一次，有事隨時點螢幕問我。", "zh-TW", 1); return; }
-        if (/英文|英語|english/i.test(cmd)) { lang = "en-US"; chosen = true; speak("Switched to English. Tap screen anytime.", "en-US", 1); return; }
+        const cmd = e.results[0][0].transcript.trim();
+        mic.innerText = "🗣️ 你說：" + cmd;
+
+        if (/中文|國語|chinese/i.test(cmd)) {
+          lang = "zh-TW"; chosen = true;
+          speak("好，我們用中文。隨時點螢幕或按耳機鍵問我。", "zh-TW", 1); return;
+        }
+        if (/英文|英語|english/i.test(cmd)) {
+          lang = "en-US"; chosen = true;
+          speak("Switched to English. Tap screen anytime.", "en-US", 1); return;
+        }
         if (!chosen) chosen = true;
-        if (targetClass && /拿到|取消|不用|cancel/i.test(cmd)) { targetClass = null; wasNearTarget = false; speak(lang === "zh-TW" ? "好的，已取消尋物" : "Cancelled", lang, 1); return; }
-        if (/拿|找|find|grab/i.test(cmd)) {
-          let fc = null; for (const k in FIND_MAP) if (cmd.includes(k)) { fc = FIND_MAP[k]; break; }
-          if (fc) { targetClass = fc; targetName = lang === "zh-TW" ? (LB[fc] || fc) : fc; lastGuideT = 0; wasNearTarget = false; missFrames = 0; speak(lang === "zh-TW" ? `好，我幫你盯著${targetName}，抓到會自動跟你說` : `Finding ${targetName}`, lang, 1); }
-          else smartLook(cmd);
+
+        if (targetClass && /拿到|取消|不用|停止|cancel/i.test(cmd)) {
+          targetClass = null; wasNearTarget = false;
+          speak(lang === "zh-TW" ? "好的，已取消尋物" : "Cancelled", lang, 1); return;
+        }
+        if (/哪邊能走|怎麼走|路況|通道|path|way/i.test(cmd)) {
+          st.innerText = "🧭 " + bestPathAdvice;
+          speak(bestPathAdvice, lang, 1, 1); return;
+        }
+        if (/拿|找|尋|find|grab|where is/i.test(cmd)) {
+          let fc = null;
+          for (const k in FIND_MAP) if (cmd.includes(k)) { fc = FIND_MAP[k]; break; }
+          if (fc) {
+            targetClass = fc;
+            targetName = lang === "zh-TW" ? (LB[fc] || fc) : fc;
+            lastGuideT = 0; wasNearTarget = false; missFrames = 0;
+            speak(lang === "zh-TW" ? `好，我幫你盯著${targetName}，請慢慢移動鏡頭` : `Finding ${targetName}`, lang, 1);
+          } else {
+            smartLook(cmd);
+          }
           return;
         }
-        if (/哪|位置|地址|where/i.test(cmd)) whereAmI();
+        if (/哪|位置|地址|where am i|location/i.test(cmd)) whereAmI();
         else if (/救|help|sos/i.test(cmd)) sos();
         else smartLook(cmd);
       };
     }
 
+    // ==========================================
+    // 7. 雙腦競速雲端 AI 深度環境與文字解析
+    // ==========================================
     async function smartLook(question) {
       const isZh = lang === "zh-TW";
-      if (!API_KEY) { st.innerText = currentSummary; speak(currentSummary, lang, 1); return; }
-      st.innerText = isZh ? "🤔 看一下..." : "🤔 Looking...";
+      const isBasicLook = /^(前面|眼前|桌上|周圍|四周)?(有什麼|有啥|什麼東西|看前面|看一下)$|what.*(ahead|front|table)/i.test(question.trim());
+      if (!GEMINI_KEY && !OPENAI_KEY) {
+        const fallback = `${currentSummary}。${bestPathAdvice}`;
+        st.innerText = "⚡ " + fallback;
+        speak(fallback, lang, 1, 1);
+        return;
+      }
+      if (isBasicLook && !GEMINI_KEY && !OPENAI_KEY) {
+        st.innerText = "⚡ " + currentSummary;
+        speak(currentSummary, lang, 1, 1);
+        return;
+      }
+
+      st.innerText = isZh ? "⚡ 雙腦解析環境細節中..." : "⚡ Analyzing scene...";
+      const scale = Math.min(1, 512 / Math.max(v.videoWidth || 512, 1));
+      const sc = document.createElement("canvas");
+      sc.width = Math.round((v.videoWidth || 512) * scale);
+      sc.height = Math.round((v.videoHeight || 384) * scale);
+      sc.getContext("2d").drawImage(v, 0, 0, sc.width, sc.height);
+      const b64 = sc.toDataURL("image/jpeg", 0.65).split(",")[1];
+
+      const pm = isZh
+        ? `你是視障者的專業導盲眼睛。請用台灣繁體中文口語直接回答「${question}」。規則：1.嚴禁開場白。2.優先報出危險障礙物、方向（左/中/右）與距離。3.若看到文字、招牌、紅綠燈、藥袋用法或台幣鈔票面額請直接精準唸出。4.控制在45字內。`
+        : `You are eyes for a blind user. Answer "${question}" directly. Rules: 1. No filler words. 2. State obstacles, direction (left/center/right), and distance in meters. 3. Read visible text, signs, currency, or traffic lights. 4. Under 25 words.`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5500);
+      const racers = [];
+
+      if (GEMINI_KEY) {
+        const gHost = String.fromCharCode(104,116,116,112,115,58,47,47,103,101,110,101,114,97,116,105,118,101,108,97,110,103,117,97,103,101,46,103,111,111,103,108,101,97,112,105,115,46,99,111,109);
+        racers.push(
+          fetch(`${gHost}/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`, {
+            method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: pm }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
+              generationConfig: { maxOutputTokens: 110, temperature: 0.2 }
+            })
+          }).then(async r => {
+            if (!r.ok) throw new Error("G");
+            const txt = (await r.json())?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!txt) throw new Error("G_empty");
+            return { src: "Gemini", txt: txt.trim() };
+          })
+        );
+      }
+
+      if (OPENAI_KEY) {
+        const oHost = String.fromCharCode(104,116,116,112,115,58,47,47,97,112,105,46,111,112,101,110,97,105,46,99,111,109);
+        racers.push(
+          fetch(`${oHost}/v1/chat/completions`, {
+            method: "POST", signal: controller.signal,
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${OPENAI_KEY}` },
+            body: JSON.stringify({
+              model: "gpt-4o-mini", max_tokens: 110, temperature: 0.2,
+              messages: [{ role: "user", content: [{ type: "text", text: pm }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}`, detail: "low" } }] }]
+            })
+          }).then(async r => {
+            if (!r.ok) throw new Error("O");
+            const txt = (await r.json())?.choices?.[0]?.message?.content;
+            if (!txt) throw new Error("O_empty");
+            return { src: "OpenAI", txt: txt.trim() };
+          })
+        );
+      }
+
       try {
-        const sc = document.createElement("canvas"); sc.width = v.videoWidth; sc.height = v.videoHeight; sc.getContext("2d").drawImage(v, 0, 0);
-        const b64 = sc.toDataURL("image/jpeg", 0.7).split(",")[1];
-        const pm = isZh ? `你是視障者的貼身朋友，用台灣繁體中文口語40字內直接回答（不囉嗦）：「${question}」` : `Friendly eyes for blind user. Answer in 25 words: "${question}"`;
-        const res = await fetch(`https://googleapis.com{API_KEY}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: pm }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }] }) });
-        const d = await res.json(), rep = d?.candidates?.[0]?.content?.parts?.[0]?.text || currentSummary;
-        st.innerText = "🤖 " + rep; speak(rep, lang, 1, 1);
-      } catch (e) { speak(currentSummary, lang, 1); }
+        const winner = await Promise.any(racers);
+        clearTimeout(timeoutId);
+        controller.abort();
+        st.innerText = `🤖 [${winner.src}] ${winner.txt}`;
+        speak(winner.txt, lang, 1, 1);
+      } catch (e) {
+        clearTimeout(timeoutId);
+        st.innerText = "⚡ " + currentSummary;
+        speak(currentSummary, lang, 1, 1);
+      }
     }
+
     function whereAmI() {
-      chosen = true; const isZh = lang === "zh-TW"; st.innerText = isZh ? "📍 查位置中..." : "📍 Checking GPS...";
+      chosen = true;
+      const isZh = lang === "zh-TW";
+      st.innerText = isZh ? "📍 查詢精確地址中..." : "📍 Checking GPS...";
+      speak(isZh ? "正在查詢位置" : "Checking location", lang, 1, 1);
       navigator.geolocation.getCurrentPosition(async (p) => {
         const lat = p.coords.latitude, lng = p.coords.longitude;
         try {
-          const osm = "https://openstreetmap.org";
+          const osm = String.fromCharCode(104,116,116,112,115,58,47,47,110,111,109,105,110,97,116,105,109,46,111,112,101,110,115,116,114,101,101,116,109,97,112,46,111,114,103);
           const a = (await (await fetch(`${osm}/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=${lang}`)).json()).address || {};
-          const msg = isZh ? `我們現在在${a.city || a.county || ""}${a.suburb || a.town || a.district || ""}${a.road || "附近"}` : `Near ${a.road || ""}, ${a.suburb || a.city || "your GPS"}`;
-          st.innerText = "📍 " + msg; speak(msg, lang, 1, 2);
-        } catch (e) { speak(isZh ? `緯度 ${lat.toFixed(4)}，經度 ${lng.toFixed(4)}` : `Lat ${lat.toFixed(4)}`, lang, 1, 2); }
-      }, () => speak(isZh ? "抓不到定位" : "GPS failed", lang, 1, 2), { enableHighAccuracy: true, timeout: 10000 });
+          const msg = isZh
+            ? `目前位置在${a.city || a.county || ""}${a.suburb || a.town || a.district || ""}${a.road || ""}${a.house_number ? a.house_number + "號" : "附近"}`
+            : `Near ${a.house_number || ""} ${a.road || ""}, ${a.suburb || a.city || "your GPS"}`;
+          st.innerText = "📍 " + msg;
+          speak(msg, lang, 1, 2);
+        } catch (e) {
+          speak(isZh ? `緯度 ${lat.toFixed(4)}，經度 ${lng.toFixed(4)}` : `Lat ${lat.toFixed(4)}`, lang, 1, 2);
+        }
+      }, () => speak(isZh ? "無法取得 GPS 定位" : "GPS failed", lang, 1, 2), { enableHighAccuracy: true, timeout: 8000 });
     }
 
     function sos() {
+      const isZh = lang === "zh-TW";
+      speak(isZh ? "正在準備緊急求救定位" : "Preparing SOS location", lang, 1, 3);
       navigator.geolocation.getCurrentPosition((p) => {
-        const txt = `🆘 Help / 求救：https://google.com{p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
-        navigator.share ? navigator.share({ text: txt }) : (navigator.clipboard?.writeText(txt), speak(lang === "zh-TW" ? "已複製求救位置" : "Copied", lang, 1, 2));
+        const map = String.fromCharCode(104,116,116,112,115,58,47,47,109,97,112,115,46,103,111,111,103,108,101,46,99,111,109);
+        const txt = `🆘 視障導航緊急求救 / Help：${map}/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
+        if (navigator.share) {
+          navigator.share({ title: "SOS 緊急求救", text: txt }).catch(() => {});
+        } else {
+          navigator.clipboard?.writeText(txt);
+          speak(isZh ? "已複製求救網址，請貼上傳送給親友" : "SOS link copied", lang, 1, 3);
+        }
+      }, () => speak(isZh ? "定位失敗，請直接撥打 110 或 119" : "GPS failed, call emergency", lang, 1, 3));
+    }
+
+    function inj(u) {
+      return new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = u; s.onload = res; s.onerror = rej;
+        document.head.appendChild(s);
       });
     }
 
-    const inj = u => new Promise((res, rej) => { const s = document.createElement("script"); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-    gpsBtn.onclick = whereAmI; zone.onclick = interruptAndListen;
+    pathBtn.onclick = () => { st.innerText = "🧭 " + bestPathAdvice; speak(bestPathAdvice, lang, 1, 1); };
+    gpsBtn.onclick = () => whereAmI();
+    sosBtn.onclick = () => sos();
+    zone.onclick = () => interruptAndListen();
 
+    // ==========================================
+    // 8. 啟動主引擎與即時空間感知迴圈
+    // ==========================================
     start.onclick = async () => {
-      start.disabled = true; st.innerText = "啟動中 / Starting...";
+      start.disabled = true;
+      st.innerText = "啟動感測器與 AI 模型中...\nStarting Sensors & AI...";
+
+      // 喚醒 Web Audio Context 與螢幕常亮
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+      keepScreenAwake();
+      initOrientation();
+      initHeadsetTrigger();
+
       if ("geolocation" in navigator) navigator.geolocation.getCurrentPosition(() => {}, () => {}, { enableHighAccuracy: true });
+
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-        v.srcObject = s; await new Promise(r => { v.onloadedmetadata = () => { v.play(); r(); }; });
-        await inj("https://jsdelivr.net");
-        await inj("https://jsdelivr.net");
-        await tf.ready(); const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
-        start.style.display = "none"; nav.style.display = "flex";
-        st.innerText = "🗣️ 你好，講什麼語言？\nHello, Chinese or English?"; initMic();
-        speak("你好，要用中文還是英文？", "zh-TW", 1, 1, () => speak("Hello, Chinese or English?", "en-US", 1, 1, () => { if (rec && !lis) try { rec.start(); } catch (e) {} }));
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        v.srcObject = s;
+        await new Promise(r => { v.onloadedmetadata = () => { v.play(); r(); }; });
+
+        const h1 = String.fromCharCode(104,116,116,112,115,58,47,47,99,100,110,46,106,115,100,101,108,105,118,114,46,110,101,116,47,110,112,109,47);
+        await inj(h1 + "@tensorflow/tfjs@4.17.0/dist/tf.min.js");
+        await inj(h1 + "@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+        await tf.ready();
+        const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+
+        start.style.display = "none";
+        nav.style.display = "flex";
+        st.innerText = "🗣️ 你好，講什麼語言？\nHello, Chinese or English?";
+        initMic();
+
+        speak("你好，要用中文還是英文？", "zh-TW", 1, 1, () => {
+          speak("Hello, Chinese or English?", "en-US", 1, 1, () => {
+            if (rec && !lis) { try { rec.start(); } catch (e) {} }
+          });
+        });
+
+        let frameCount = 0;
 
         async function loop() {
           if (v.readyState >= 2 && chosen) {
-            c.width = v.videoWidth; c.height = v.videoHeight;
-            const preds = await model.detect(v, 6, 0.38); ctx.clearRect(0, 0, c.width, c.height);
+            c.width = v.videoWidth;
+            c.height = v.videoHeight;
+            ctx.drawImage(v, 0, 0, c.width, c.height);
+
+            if (frameCount++ % 15 === 0) {
+              lightStatus = checkBrightness(ctx, c.width, c.height);
+            }
+
+            const preds = await model.detect(v, 8, 0.36);
+            ctx.clearRect(0, 0, c.width, c.height);
+
             const isZh = lang === "zh-TW", now = Date.now();
             let targetPred = null, handBox = null, tableObj = null;
-            const onTableNames = new Set(), bigList = [], allDesc = [];
+            const onTableNames = new Set(), bigList = [];
+            const nearSummary = [], farSummary = [];
+            const currentObjects = [];
+
+            // 左、中、右三通道最近障礙物距離（用於計算可通行路徑）
+            let minLeftDist = 99, minCenterDist = 99, minRightDist = 99;
+            let closestRadarObj = null;
 
             preds.forEach(p => {
-              const [bx, by, bw, bh] = p.bbox, rx = (bx + bw / 2) / c.width, distM = estimateMeters(p.class, bh, c.height);
-              const pos = isZh ? (rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方") : (rx < 0.35 ? "left" : rx > 0.65 ? "right" : "ahead");
+              const [bx, by, bw, bh] = p.bbox;
+              const cx = bx + bw / 2, cy = by + bh / 2;
+              const rx = cx / c.width;
+              const area = bw * bh;
+              const distM = estimateMeters(p.class, bh, c.height);
+              const pos = isZh
+                ? (rx < 0.35 ? "左前方" : rx > 0.65 ? "右前方" : "正前方")
+                : (rx < 0.35 ? "on your left" : rx > 0.65 ? "on your right" : "straight ahead");
               const nm = isZh ? (LB[p.class] || p.class) : p.class;
-              allDesc.push(`${pos}${distM}公尺有${nm}`);
+
+              // 1. 動態逼近速度偵測 (比對上一幀同類別且位置相近的物件面積變化)
+              let isFastApproaching = false;
+              if (MOVING_CLASSES.has(p.class) && distM <= 3.8) {
+                const match = prevObjects.find(prev =>
+                  prev.cls === p.class && Math.abs(prev.rx - rx) < 0.18 && (now - prev.t) < 600
+                );
+                if (match && area > match.area * 1.28) { // 面積在短時間內暴增 28% 以上
+                  isFastApproaching = true;
+                }
+              }
+              currentObjects.push({ cls: p.class, rx, area, t: now });
+
+              // 2. 更新三通道安全距離與空間聲納最近物體
+              if (BIG_OBSTACLES.has(p.class)) {
+                if (rx < 0.35) minLeftDist = Math.min(minLeftDist, distM);
+                else if (rx > 0.65) minRightDist = Math.min(minRightDist, distM);
+                else minCenterDist = Math.min(minCenterDist, distM);
+
+                if (!closestRadarObj || distM < closestRadarObj.distM) {
+                  closestRadarObj = { distM, panX: (rx - 0.5) * 2 };
+                }
+              }
+
+              // 3. 組合環境摘要
+              const itemDesc = isZh ? `${pos}${distM}公尺有${nm}` : `${nm} ${distM}m ${pos}`;
+              if (distM <= 1.5) nearSummary.push(itemDesc);
+              else if (distM <= 5.0) farSummary.push(itemDesc);
+
               if (p.class === "person" && (by + bh) >= c.height * 0.75) handBox = { bx, by, bw, bh, rx };
-              if (targetClass && p.class === targetClass && (!targetPred || distM < targetPred.distM)) targetPred = { rx, distM, bx, by, bw, bh };
-              if (p.class === "dining table" && distM <= 2.2) tableObj = { pos, distM };
-              else if (TABLE_ITEMS.has(p.class) && distM <= 2.2) onTableNames.add(nm);
-              else if (BIG_OBSTACLES.has(p.class) && distM <= 2.2) bigList.push({ cls: p.class, nm, pos, distM });
-              ctx.strokeStyle = (targetClass && p.class === targetClass) ? "#00b0ff" : (BIG_OBSTACLES.has(p.class) && distM <= 2.2 ? "#ff1744" : "#00e676");
-              ctx.lineWidth = 3; ctx.strokeRect(bx, by, bw, bh);
+              if (targetClass && p.class === targetClass && (!targetPred || distM < targetPred.distM)) {
+                targetPred = { rx, distM, bx, by, bw, bh };
+              }
+
+              if (p.class === "dining table" && distM <= 2.5) tableObj = { pos, distM, bx, by, bw, bh };
+              else if (TABLE_ITEMS.has(p.class) && distM <= 2.5) onTableNames.add(nm);
+              else if (BIG_OBSTACLES.has(p.class) && (distM <= 2.5 || isFastApproaching)) {
+                bigList.push({ cls: p.class, nm, pos, distM, isFastApproaching });
+              }
+
+              // 4. 繪製視覺框線（快速逼近紫紅色粗框、1公尺內紅框、一般警告橘框、安全綠框）
+              ctx.strokeStyle = (targetClass && p.class === targetClass) ? "#00b0ff"
+                : isFastApproaching ? "#d500f9"
+                : (BIG_OBSTACLES.has(p.class) && distM <= 1.0 ? "#ff1744"
+                : (BIG_OBSTACLES.has(p.class) && distM <= 2.5 ? "#ff9100" : "#00e676"));
+              ctx.lineWidth = (distM <= 1.0 || isFastApproaching) ? 5 : 3;
+              ctx.strokeRect(bx, by, bw, bh);
             });
 
-            currentSummary = allDesc.length ? (isZh ? "前面有：" + allDesc.join("、") : "Ahead: " + allDesc.join(", ")) : (isZh ? "前面沒什麼東西" : "Nothing ahead");
+            prevObjects = currentObjects;
 
+            // 觸發 3D 空間聲納雷達音（非尋物模式時）
+            if (!targetClass && closestRadarObj) {
+              playSpatialPing(closestRadarObj.panX, closestRadarObj.distM);
+            }
+
+            // 計算「可通行路線建議」
+            if (minCenterDist > 2.2) {
+              bestPathAdvice = isZh ? "正前方通道暢通，可直行" : "Center path is clear, go straight";
+            } else if (minRightDist > minLeftDist && minRightDist > 1.8) {
+              bestPathAdvice = isZh ? `正前方受阻，建議往右側通行` : `Center blocked, move right`;
+            } else if (minLeftDist >= minRightDist && minLeftDist > 1.8) {
+              bestPathAdvice = isZh ? `正前方受阻，建議往左側通行` : `Center blocked, move left`;
+            } else {
+              bestPathAdvice = isZh ? "前方左右皆有障礙，請放慢腳步" : "Obstacles all around, slow down";
+            }
+
+            // 組合詳細環境描述
+            if (isZh) {
+              let parts = [`環境${lightStatus}`];
+              if (nearSummary.length) parts.push(`近處注意：${nearSummary.join("、")}`);
+              if (farSummary.length) parts.push(`稍遠處有：${farSummary.slice(0, 3).join("、")}`);
+              if (!nearSummary.length && !farSummary.length) parts.push("前方5公尺內很空曠");
+              currentSummary = parts.join("。");
+            } else {
+              let parts = [`${lightStatus}`];
+              if (nearSummary.length) parts.push(`Close by: ${nearSummary.join(", ")}`);
+              if (farSummary.length) parts.push(`Further ahead: ${farSummary.slice(0, 3).join(", ")}`);
+              if (!nearSummary.length && !farSummary.length) parts.push("Path is clear ahead");
+              currentSummary = parts.join(". ");
+            }
+
+            // 模式 A：精準尋物模式
             if (targetClass) {
               if (targetPred) {
-                missFrames = 0; if (targetPred.distM <= 0.65) wasNearTarget = true;
-                const isTouching = handBox && !(handBox.bx > targetPred.bx + targetPred.bw || handBox.bx + handBox.bw < targetPred.bx || handBox.by > targetPred.by + targetPred.bh || handBox.by + handBox.bh < targetPred.by);
+                missFrames = 0;
+                if (targetPred.distM <= 0.65) wasNearTarget = true;
+                const isTouching = handBox && !(
+                  handBox.bx > targetPred.bx + targetPred.bw ||
+                  handBox.bx + handBox.bw < targetPred.bx ||
+                  handBox.by > targetPred.by + targetPred.bh ||
+                  handBox.by + handBox.bh < targetPred.by
+                );
+
                 if (isTouching && targetPred.distM <= 0.6) {
-                  if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
                   const okMsg = isZh ? `拿到了！你已經碰到${targetName}了` : `Got it! You grabbed the ${targetName}`;
-                  st.innerText = "🎉 " + okMsg; speak(okMsg, lang, 1, 2); targetClass = null; wasNearTarget = false;
-                } else if (now - lastGuideT > 3000) {
-                  lastGuideT = now; const { rx, distM } = targetPred;
-                  const gm = (handBox && distM <= 0.7) ? (handBox.rx < rx - 0.08 ? (isZh ? `手再往右一點就是${targetName}` : `Move hand right`) : handBox.rx > rx + 0.08 ? (isZh ? `手再往左一點就是${targetName}` : `Move hand left`) : (isZh ? `對準了，往前伸手就能抓到${targetName}` : `Reach forward`)) : (rx < 0.35 ? (isZh ? `${targetName}在左邊約 ${distM} 公尺` : `${targetName} left, ${distM}m`) : rx > 0.65 ? (isZh ? `${targetName}在右邊約 ${distM} 公尺` : `${targetName} right, ${distM}m`) : (isZh ? `${targetName}在正前方 ${distM} 公尺，伸手拿吧` : `${targetName} ahead ${distM}m`));
-                  st.innerText = "🎯 " + gm; speak(gm, lang, 1, 1);
+                  st.innerText = "🎉 " + okMsg;
+                  speak(okMsg, lang, 1, 3);
+                  targetClass = null; wasNearTarget = false;
+                } else if (now - lastGuideT > 2600) {
+                  lastGuideT = now;
+                  const { rx, distM } = targetPred;
+                  let gm = "";
+                  if (handBox && distM <= 0.75) {
+                    gm = handBox.rx < rx - 0.08 ? (isZh ? `手再往右一點就是${targetName}` : `Move hand right`)
+                      : handBox.rx > rx + 0.08 ? (isZh ? `手再往左一點就是${targetName}` : `Move hand left`)
+                      : (isZh ? `對準了，往前伸手就能抓到${targetName}` : `Reach straight forward`);
+                  } else {
+                    gm = rx < 0.35 ? (isZh ? `${targetName}在左邊約 ${distM} 公尺` : `${targetName} on left, ${distM}m`)
+                      : rx > 0.65 ? (isZh ? `${targetName}在右邊約 ${distM} 公尺` : `${targetName} on right, ${distM}m`)
+                      : (isZh ? `${targetName}在正前方 ${distM} 公尺，伸手拿吧` : `${targetName} ahead ${distM}m`);
+                  }
+                  st.innerText = "🎯 " + gm;
+                  speak(gm, lang, 1, 1);
                 }
               } else if (wasNearTarget && ++missFrames >= 5) {
-                if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
                 const okMsg = isZh ? `你已經拿到${targetName}了！` : `You got the ${targetName}!`;
-                st.innerText = "🎉 " + okMsg; speak(okMsg, lang, 1, 2); targetClass = null; wasNearTarget = false; missFrames = 0;
+                st.innerText = "🎉 " + okMsg;
+                speak(okMsg, lang, 1, 3);
+                targetClass = null; wasNearTarget = false; missFrames = 0;
               }
-            } else {
-              if (tableObj && (!spokenCooldown["table"] || now - spokenCooldown["table"] > 15000)) {
+            }
+            // 模式 B：日常避障、動態預判與路徑引導（抬頭讀字模式時暫停自動避障吵雜播報）
+            else if (currentPosture !== "UP") {
+              // 優先順序：1.快速逼近物體 -> 2.距離最近物體
+              bigList.sort((a, b) => {
+                if (a.isFastApproaching !== b.isFastApproaching) return a.isFastApproaching ? -1 : 1;
+                return a.distM - b.distM;
+              });
+
+              if (bigList.length) {
+                const top = bigList[0];
+                const isDanger = top.distM <= 1.0 || top.isFastApproaching;
+                const cooldown = top.isFastApproaching ? 3500 : (isDanger ? 4500 : 12000);
+                const key = `${top.cls}_${top.pos}_${top.isFastApproaching ? "F" : (isDanger ? "D" : "W")}`;
+
+                if (!spokenCooldown[key] || now - spokenCooldown[key] > cooldown) {
+                  spokenCooldown[key] = now;
+                  let msg = "";
+                  if (top.isFastApproaching) {
+                    msg = isZh ? `小心！${top.pos}有${top.nm}快速靠近` : `Danger! ${top.nm} approaching fast ${top.pos}`;
+                  } else if (isDanger) {
+                    // 低頭地面模式或正前方受阻時，主動附上繞行建議
+                    const routeTip = (currentPosture === "DOWN" || top.pos === "正前方") ? `，${bestPathAdvice}` : "";
+                    msg = isZh ? `注意！${top.pos}${top.distM}公尺有${top.nm}${routeTip}` : `Watch out! ${top.nm} ${top.distM}m ${top.pos}`;
+                  } else {
+                    msg = isZh ? `${top.pos}${top.distM}公尺有${top.nm}` : `${top.nm} ${top.distM}m ${top.pos}`;
+                  }
+
+                  st.innerText = (top.isFastApproaching ? "⚡🚨 " : (isDanger ? "🚨 " : "⚠️ ")) + msg;
+                  speak(msg, lang, isDanger ? 1 : 0, isDanger ? 3 : 2);
+                }
+              } else if (tableObj && (!spokenCooldown["table"] || now - spokenCooldown["table"] > 15000)) {
                 spokenCooldown["table"] = now;
                 const itemsArr = Array.from(onTableNames);
-                const msg = itemsArr.length ? (isZh ? `${tableObj.pos}${tableObj.distM}公尺有張桌子，上面放著${itemsArr.join("和")}` : `Table ${tableObj.distM}m ${tableObj.pos} with ${itemsArr.join(", ")}`) : (isZh ? `${tableObj.pos}${tableObj.distM}公尺有張桌子` : `Table ${tableObj.distM}m ${tableObj.pos}`);
-                st.innerText = "💬 " + msg; speak(msg, lang, 0, 1);
-              } else if (bigList.length) {
-                const top = bigList[0], key = `${top.cls}_${top.pos}`;
-                if (!spokenCooldown[key] || now - spokenCooldown[key] > 15000) {
-                  spokenCooldown[key] = now;
-                  const msg = isZh ? `${top.pos}${top.distM}公尺有${top.nm}` : `${top.nm} ${top.distM}m ${top.pos}`;
-                  st.innerText = "⚠️ " + msg; speak(msg, lang, 0, 2);
-                }
+                const msg = itemsArr.length
+                  ? (isZh ? `${tableObj.pos}${tableObj.distM}公尺有張桌子，上面有${itemsArr.join("、")}` : `Table ${tableObj.distM}m ${tableObj.pos} with ${itemsArr.join(", ")}`)
+                  : (isZh ? `${tableObj.pos}${tableObj.distM}公尺有張桌子` : `Table ${tableObj.distM}m ${tableObj.pos}`);
+                st.innerText = "💬 " + msg;
+                speak(msg, lang, 0, 1);
               }
             }
           }
-          setTimeout(() => requestAnimationFrame(loop), targetClass ? 130 : 250);
+          setTimeout(() => requestAnimationFrame(loop), targetClass ? 120 : 200);
         }
         loop();
-      } catch (e) { start.disabled = false; st.innerText = "❌ " + e.message; }
+      } catch (e) {
+        start.disabled = false;
+        st.innerText = "❌ 啟動失敗：" + (e.message || "請確認相機權限");
+      }
     };
   </script>
 </body>
