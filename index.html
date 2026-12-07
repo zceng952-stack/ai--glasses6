@@ -6,24 +6,25 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AI Smart Nav (v31 Hand Tracking)</title>
+  <title>AI Smart Nav (v32 Full Navigation)</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; overflow: hidden; background: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #fff; }
     video, canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; opacity: 0.45; z-index: 1; }
-    #ui { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 12px; gap: 10px; }
-    #box { background: rgba(0, 0, 0, 0.9); border: 2px solid #00e676; border-radius: 16px; padding: 14px; position: relative; }
+    #ui { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+    #box { background: rgba(0, 0, 0, 0.9); border: 2px solid #00e676; border-radius: 16px; padding: 12px 14px; position: relative; }
     #topTools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; }
-    .pill { background: #1e1e1e; border: 1px solid #555; color: #fff; border-radius: 20px; padding: 5px 11px; font-size: 13px; font-weight: bold; cursor: pointer; }
+    .pill { background: #1e1e1e; border: 1px solid #555; color: #fff; border-radius: 20px; padding: 5px 10px; font-size: 13px; font-weight: bold; cursor: pointer; }
     .pill.active { background: #004d40; border-color: #00e676; color: #00e676; }
-    #st { font-size: 20px; font-weight: bold; color: #00e676; line-height: 1.4; }
+    #st { font-size: 19px; font-weight: bold; color: #00e676; line-height: 1.4; }
+    #navBanner { display: none; margin-top: 8px; padding: 8px 10px; background: rgba(0, 176, 255, 0.22); border: 1px solid #00b0ff; border-radius: 10px; font-size: 15px; font-weight: bold; color: #80d8ff; }
     #mic { font-size: 14px; font-weight: bold; color: #ffea00; margin-top: 6px; }
     #start { flex: 1; width: 100%; border: none; border-radius: 20px; font-size: 26px; font-weight: bold; background: #00e676; color: #000; cursor: pointer; box-shadow: 0 0 25px rgba(0, 230, 118, 0.4); }
-    #nav { display: none; flex: 1; flex-direction: column; gap: 10px; }
-    #zone { flex: 2.5; border: 4px solid #00b0ff; border-radius: 20px; background: rgba(0, 176, 255, 0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 20px; font-weight: bold; color: #fff; line-height: 1.55; cursor: pointer; }
+    #nav { display: none; flex: 1; flex-direction: column; gap: 8px; }
+    #zone { flex: 2.3; border: 4px solid #00b0ff; border-radius: 20px; background: rgba(0, 176, 255, 0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14px; font-size: 20px; font-weight: bold; color: #fff; line-height: 1.5; cursor: pointer; }
     #subHint { font-size: 14px; color: #b3e5fc; margin-top: 8px; font-weight: normal; }
     #bottomRow { flex: 1; display: flex; gap: 8px; }
-    .actBtn { flex: 1; border: 3px solid #fff; border-radius: 18px; font-size: 18px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; }
+    .actBtn { flex: 1; border: 3px solid #fff; border-radius: 18px; font-size: 17px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; line-height: 1.25; }
     #pathBtn { background: #00e5ff; color: #000; }
     #gpsBtn { background: #ffea00; color: #000; }
     #sosBtn { background: #ff1744; color: #fff; }
@@ -39,26 +40,27 @@
         <span id="postureTag" class="pill active">🧭 平視導航</span>
         <div style="display:flex; gap:6px;">
           <button id="sonarBtn" class="pill active">🔊 雷達:開</button>
-          <button id="cfgBtn" class="pill">⚙️ 金鑰</button>
+          <button id="cfgBtn" class="pill">⚙️ 設定</button>
         </div>
       </div>
       <div id="st">點擊大按鈕啟動｜Tap to Start</div>
-      <div id="mic">🖐️ v31 雙腦+精準手部骨架追蹤版就緒</div>
+      <div id="navBanner"></div>
+      <div id="mic">🗺️ v32 完整街道步行導航 + 手部追蹤版就緒</div>
     </div>
 
     <button id="start">🎙️ 點擊啟動｜Tap to Start</button>
 
     <div id="nav">
       <div id="zone">
-        <div>👆 點擊螢幕 / 按耳機鍵隨時發問</div>
+        <div id="zoneTitle">👆 點擊螢幕 / 按耳機鍵隨時發問</div>
         <div id="subHint">
-          • 說「幫我找水瓶/手機」啟動手部追蹤導引<br>
-          • 伸出手即可精準指引上下左右抓取<br>
-          • 手機舉高自動讀招牌與門牌
+          • 說「導航到 桃園火車站 / 最近的7-11」<br>
+          • 說「把這裡設為家」或「導航回家」<br>
+          • 說「幫我找水瓶/手機」啟動手部追蹤
         </div>
       </div>
       <div id="bottomRow">
-        <button id="pathBtn" class="actBtn">🧭 哪邊能走</button>
+        <button id="pathBtn" class="actBtn">🧭 路況/導航</button>
         <button id="gpsBtn" class="actBtn">📍 我在哪裡</button>
         <button id="sosBtn" class="actBtn">🆘 求救</button>
       </div>
@@ -72,7 +74,7 @@
     (function setupDynamicPWA() {
       try {
         const manifest = {
-          name: "AI Smart Nav Hand Pro",
+          name: "AI Smart Nav Ultimate",
           short_name: "AI導盲",
           start_url: location.href,
           display: "standalone",
@@ -87,7 +89,7 @@
 
         if ("serviceWorker" in navigator && location.protocol === "https:") {
           const swCode = `
-            const CACHE = 'ai-nav-v31';
+            const CACHE = 'ai-nav-v32';
             self.addEventListener('install', e => self.skipWaiting());
             self.addEventListener('activate', e => e.waitUntil(clients.claim()));
             self.addEventListener('fetch', e => {
@@ -110,14 +112,15 @@
     })();
 
     // ==========================================
-    // 1. DOM 與金鑰安全初始化
+    // 1. DOM、金鑰與常用地點初始化
     // ==========================================
     const st = document.getElementById("st"), mic = document.getElementById("mic"),
           start = document.getElementById("start"), nav = document.getElementById("nav"),
-          zone = document.getElementById("zone"), gpsBtn = document.getElementById("gpsBtn"),
+          zone = document.getElementById("zone"), zoneTitle = document.getElementById("zoneTitle"),
+          subHint = document.getElementById("subHint"), gpsBtn = document.getElementById("gpsBtn"),
           sosBtn = document.getElementById("sosBtn"), pathBtn = document.getElementById("pathBtn"),
           cfgBtn = document.getElementById("cfgBtn"), sonarBtn = document.getElementById("sonarBtn"),
-          postureTag = document.getElementById("postureTag"),
+          postureTag = document.getElementById("postureTag"), navBanner = document.getElementById("navBanner"),
           v = document.getElementById("v"), c = document.getElementById("c"), ctx = c.getContext("2d");
 
     const params = new URLSearchParams(location.search);
@@ -132,17 +135,317 @@
 
     let GEMINI_KEY = localStorage.getItem("gk") || "";
     let OPENAI_KEY = localStorage.getItem("oaik") || "";
+    let savedPlaces = JSON.parse(localStorage.getItem("saved_places") || "{}");
 
     cfgBtn.onclick = () => {
-      const g = prompt("輸入 Gemini API Key (留空維持不變):", GEMINI_KEY);
+      const g = prompt("1/3 輸入 Gemini API Key (留空維持不變):", GEMINI_KEY);
       if (g !== null) { GEMINI_KEY = g.trim(); localStorage.setItem("gk", GEMINI_KEY); }
-      const o = prompt("輸入 OpenAI API Key (留空維持不變):", OPENAI_KEY);
+      const o = prompt("2/3 輸入 OpenAI API Key (留空維持不變):", OPENAI_KEY);
       if (o !== null) { OPENAI_KEY = o.trim(); localStorage.setItem("oaik", OPENAI_KEY); }
-      speak(lang === "zh-TW" ? "金鑰已儲存" : "API keys saved", lang, 1);
+      const h = prompt("3/3 輸入「家」的常用地址 (留空維持不變):", savedPlaces.home?.name || "");
+      if (h && h.trim()) {
+        geocodeAndSavePlace("home", h.trim());
+      } else {
+        speak(lang === "zh-TW" ? "設定已儲存" : "Settings saved", lang, 1);
+      }
     };
 
     // ==========================================
-    // 2. 物品資料庫與全局狀態
+    // 2. 雙語介面動態更新器
+    // ==========================================
+    function updateUILanguage() {
+      const isZh = lang === "zh-TW";
+      sonarBtn.innerText = sonarEnabled ? (isZh ? "🔊 雷達:開" : "🔊 Sonar:ON") : (isZh ? "🔇 雷達:關" : "🔇 Sonar:OFF");
+      cfgBtn.innerText = isZh ? "⚙️ 設定" : "⚙️ Setup";
+      zoneTitle.innerText = isZh ? "👆 點擊螢幕 / 按耳機鍵隨時發問" : "👆 Tap Screen / Headset Button to Speak";
+      subHint.innerHTML = isZh
+        ? "• 說「導航到 桃園火車站 / 最近的7-11」<br>• 說「把這裡設為家」或「導航回家」<br>• 說「幫我找水瓶/手機」啟動手部追蹤"
+        : "• Say 'Navigate to Taipei 101 / nearest 7-11'<br>• Say 'Save here as home' or 'Go home'<br>• Say 'Find bottle/phone' for hand tracking";
+      pathBtn.innerText = navState.active ? (isZh ? "🧭 導航進度" : "🧭 Nav Status") : (isZh ? "🧭 哪邊能走" : "🧭 Clear Path");
+      gpsBtn.innerText = isZh ? "📍 我在哪裡" : "📍 Where Am I";
+      sosBtn.innerText = isZh ? "🆘 求救" : "🆘 SOS";
+      updatePostureLabel();
+    }
+
+    function updatePostureLabel() {
+      const isZh = lang === "zh-TW";
+      if (currentPosture === "UP") postureTag.innerText = isZh ? "⬆️ 抬頭讀字" : "⬆️ Read Sign";
+      else if (currentPosture === "DOWN") postureTag.innerText = isZh ? "⬇️ 地面路徑" : "⬇️ Ground Mode";
+      else postureTag.innerText = isZh ? "🧭 平視導航" : "🧭 Level Nav";
+    }
+
+    // ==========================================
+    // 3. 完整步行導航引擎 (GPS + OSRM + 羅盤方位)
+    // ==========================================
+    let currentGPS = null;
+    let compassHeading = null;
+    let gpsWatchId = null;
+
+    const navState = {
+      active: false,
+      destName: "",
+      destLat: 0,
+      destLng: 0,
+      steps: [],
+      currentStepIdx: 0,
+      totalDistM: 0,
+      announcedStepIdx: -1
+    };
+
+    function calcDistanceM(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function calcBearing(lat1, lon1, lat2, lon2) {
+      const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+      const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+                Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+
+    function getClockDirection(targetBearing) {
+      if (compassHeading === null) return "";
+      let diff = (targetBearing - compassHeading + 360) % 360;
+      let hour = Math.round(diff / 30);
+      if (hour === 0) hour = 12;
+      return lang === "zh-TW" ? `${hour}點鐘方向` : `${hour} o'clock`;
+    }
+
+    function formatManeuver(step, isZh) {
+      const m = step.maneuver || {};
+      const type = m.type || "";
+      const mod = m.modifier || "";
+      const road = step.name ? (isZh ? `進入${step.name}` : `onto ${step.name}`) : "";
+
+      if (type === "arrive") return isZh ? `抵達目的地${navState.destName}` : `Arrive at ${navState.destName}`;
+      if (type === "depart") return isZh ? `沿著${step.name || "前方道路"}出發` : `Head ${road || "straight"}`;
+
+      const dirMapZh = {
+        "left": "左轉", "slight left": "靠左微轉", "sharp left": "大幅左轉",
+        "right": "右轉", "slight right": "靠右微轉", "sharp right": "大幅右轉",
+        "straight": "直行", "uturn": "迴轉"
+      };
+      const dirMapEn = {
+        "left": "turn left", "slight left": "keep left", "sharp left": "sharp left",
+        "right": "turn right", "slight right": "keep right", "sharp right": "sharp right",
+        "straight": "go straight", "uturn": "make a U-turn"
+      };
+
+      if (isZh) {
+        const action = dirMapZh[mod] || "直行";
+        return `${action}${road}`;
+      } else {
+        const action = dirMapEn[mod] || "continue";
+        return `${action} ${road}`.trim();
+      }
+    }
+
+    function saveCurrentAsPlace(key, labelZh, labelEn) {
+      const isZh = lang === "zh-TW";
+      if (!currentGPS) {
+        speak(isZh ? "尚未抓到 GPS 定位，請稍候再試" : "Waiting for GPS signal", lang, 1);
+        return;
+      }
+      savedPlaces[key] = { name: isZh ? labelZh : labelEn, lat: currentGPS.lat, lng: currentGPS.lng };
+      localStorage.setItem("saved_places", JSON.stringify(savedPlaces));
+      const msg = isZh ? `已將目前位置儲存為${labelZh}` : `Saved current location as ${labelEn}`;
+      st.innerText = "💾 " + msg;
+      speak(msg, lang, 1, 2);
+    }
+
+    async function geocodeAndSavePlace(key, addressQuery) {
+      try {
+        const osm = String.fromCharCode(104,116,116,112,115,58,47,47,110,111,109,105,110,97,116,105,109,46,111,112,101,110,115,116,114,101,101,116,109,97,112,46,111,114,103);
+        const res = await fetch(`${osm}/search?format=json&q=${encodeURIComponent(addressQuery)}&limit=1`);
+        const data = await res.json();
+        if (data && data.length > 0) {
+          savedPlaces[key] = { name: addressQuery, lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+          localStorage.setItem("saved_places", JSON.stringify(savedPlaces));
+          speak(lang === "zh-TW" ? `已儲存地址：${addressQuery}` : `Saved address: ${addressQuery}`, lang, 1);
+        } else {
+          speak(lang === "zh-TW" ? "找不到該地址，請嘗試更完整的路名" : "Address not found", lang, 1);
+        }
+      } catch (e) {}
+    }
+
+    async function startNavigationTo(query, presetCoords = null) {
+      const isZh = lang === "zh-TW";
+      st.innerText = isZh ? `🗺️ 正在規劃前往「${query}」的步行路線...` : `🗺️ Routing to ${query}...`;
+      speak(isZh ? `正在規劃前往${query}的步行路線` : `Calculating walking route to ${query}`, lang, 1, 1);
+
+      if (!currentGPS) {
+        await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (p) => { currentGPS = { lat: p.coords.latitude, lng: p.coords.longitude }; resolve(); },
+            () => resolve(),
+            { enableHighAccuracy: true, timeout: 6000 }
+          );
+        });
+      }
+
+      if (!currentGPS) {
+        const err = isZh ? "無法取得目前 GPS 位置，請確認定位權限" : "Cannot get current GPS location";
+        st.innerText = "❌ " + err;
+        speak(err, lang, 1, 2);
+        return;
+      }
+
+      try {
+        let destLat, destLng, cleanName = query;
+
+        if (presetCoords) {
+          destLat = presetCoords.lat;
+          destLng = presetCoords.lng;
+        } else {
+          const osm = String.fromCharCode(104,116,116,112,115,58,47,47,110,111,109,105,110,97,116,105,109,46,111,112,101,110,115,116,114,101,101,116,109,97,112,46,111,114,103);
+          const d = 0.15;
+          const viewbox = `${currentGPS.lng - d},${currentGPS.lat + d},${currentGPS.lng + d},${currentGPS.lat - d}`;
+          const searchUrl = `${osm}/search?format=json&q=${encodeURIComponent(query)}&viewbox=${viewbox}&bounded=0&limit=3&accept-language=${lang}`;
+          const places = await (await fetch(searchUrl)).json();
+
+          if (!places || places.length === 0) {
+            const notFound = isZh ? `找不到「${query}」，請換個地標名稱試試` : `Could not find ${query}`;
+            st.innerText = "❓ " + notFound;
+            speak(notFound, lang, 1, 2);
+            return;
+          }
+
+          places.sort((a, b) =>
+            calcDistanceM(currentGPS.lat, currentGPS.lng, parseFloat(a.lat), parseFloat(a.lon)) -
+            calcDistanceM(currentGPS.lat, currentGPS.lng, parseFloat(b.lat), parseFloat(b.lon))
+          );
+          destLat = parseFloat(places[0].lat);
+          destLng = parseFloat(places[0].lon);
+          cleanName = places[0].display_name.split(",")[0] || query;
+        }
+
+        const osrmHost = String.fromCharCode(104,116,116,112,115,58,47,47,114,111,117,116,101,114,46,112,114,111,106,101,99,116,45,111,115,114,109,46,111,114,103);
+        const routeUrl = `${osrmHost}/route/v1/foot/${currentGPS.lng},${currentGPS.lat};${destLng},${destLat}?steps=true&overview=false`;
+        const routeData = await (await fetch(routeUrl)).json();
+
+        if (!routeData.routes || routeData.routes.length === 0) {
+          throw new Error("No walking route");
+        }
+
+        const route = routeData.routes[0];
+        navState.active = true;
+        navState.destName = cleanName;
+        navState.destLat = destLat;
+        navState.destLng = destLng;
+        navState.steps = route.legs[0].steps || [];
+        navState.currentStepIdx = 0;
+        navState.announcedStepIdx = -1;
+        navState.totalDistM = Math.round(route.distance);
+
+        updateUILanguage();
+        navBanner.style.display = "block";
+
+        const firstAction = navState.steps.length > 0 ? formatManeuver(navState.steps[0], isZh) : "";
+        const nextAction = navState.steps.length > 1 ? formatManeuver(navState.steps[1], isZh) : "";
+        const distStr = navState.totalDistM > 1000
+          ? (isZh ? `${(navState.totalDistM / 1000).toFixed(1)} 公里` : `${(navState.totalDistM / 1000).toFixed(1)} km`)
+          : (isZh ? `${navState.totalDistM} 公尺` : `${navState.totalDistM} meters`);
+
+        const startMsg = isZh
+          ? `開始導航前往${cleanName}，全程約 ${distStr}。請先${firstAction}${nextAction ? `，接著準備${nextAction}` : ""}`
+          : `Navigating to ${cleanName}, ${distStr}. First, ${firstAction}`;
+
+        navBanner.innerText = `🏁 ${cleanName} (${distStr}) ➔ ${firstAction}`;
+        st.innerText = "🗺️ " + startMsg;
+        speak(startMsg, lang, 1, 2);
+      } catch (e) {
+        const err = isZh ? "路線規劃失敗，請檢查網路連線" : "Route calculation failed";
+        st.innerText = "❌ " + err;
+        speak(err, lang, 1, 2);
+      }
+    }
+
+    function stopNavigation() {
+      navState.active = false;
+      navState.steps = [];
+      navBanner.style.display = "none";
+      updateUILanguage();
+      const msg = lang === "zh-TW" ? "已結束步行導航" : "Navigation ended";
+      st.innerText = "🛑 " + msg;
+      speak(msg, lang, 1, 1);
+    }
+
+    function startGPSWatcher() {
+      if (!("geolocation" in navigator)) return;
+      gpsWatchId = navigator.geolocation.watchPosition((p) => {
+        currentGPS = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+        if (!navState.active || !navState.steps.length) return;
+
+        const isZh = lang === "zh-TW";
+        const distToDest = calcDistanceM(currentGPS.lat, currentGPS.lng, navState.destLat, navState.destLng);
+
+        if (distToDest <= 18) {
+          const arrMsg = isZh ? `太棒了！您已抵達目的地：${navState.destName}` : `You have arrived at ${navState.destName}`;
+          st.innerText = "🎉 " + arrMsg;
+          speak(arrMsg, lang, 1, 3);
+          navState.active = false;
+          navBanner.style.display = "none";
+          updateUILanguage();
+          return;
+        }
+
+        let nextIdx = Math.min(navState.currentStepIdx + 1, navState.steps.length - 1);
+        const nextStep = navState.steps[nextIdx];
+        if (nextStep && nextStep.maneuver && nextStep.maneuver.location) {
+          const [mLng, mLat] = nextStep.maneuver.location;
+          const distToTurn = Math.round(calcDistanceM(currentGPS.lat, currentGPS.lng, mLat, mLng));
+          const bearing = calcBearing(currentGPS.lat, currentGPS.lng, mLat, mLng);
+          const clockDir = getClockDirection(bearing);
+          const actionText = formatManeuver(nextStep, isZh);
+
+          navBanner.innerText = `🏁 剩 ${Math.round(distToDest)}m | ${distToTurn}m 後 ${actionText} ${clockDir ? `(${clockDir})` : ""}`;
+
+          if (distToTurn <= 28 && navState.announcedStepIdx < nextIdx) {
+            navState.announcedStepIdx = nextIdx;
+            navState.currentStepIdx = nextIdx;
+            const turnMsg = isZh
+              ? `前方 ${distToTurn} 公尺，請${actionText}`
+              : `In ${distToTurn} meters, ${actionText}`;
+            st.innerText = "↪️ " + turnMsg;
+            speak(turnMsg, lang, 1, 2);
+          }
+        }
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
+    }
+
+    function reportNavStatus() {
+      const isZh = lang === "zh-TW";
+      if (!navState.active || !currentGPS) {
+        st.innerText = "🧭 " + bestPathAdvice;
+        speak(bestPathAdvice, lang, 1, 1);
+        return;
+      }
+      const distToDest = Math.round(calcDistanceM(currentGPS.lat, currentGPS.lng, navState.destLat, navState.destLng));
+      const nextIdx = Math.min(navState.currentStepIdx + 1, navState.steps.length - 1);
+      const nextStep = navState.steps[nextIdx];
+      let msg = "";
+      if (nextStep && nextStep.maneuver) {
+        const [mLng, mLat] = nextStep.maneuver.location;
+        const distToTurn = Math.round(calcDistanceM(currentGPS.lat, currentGPS.lng, mLat, mLng));
+        const clockDir = getClockDirection(calcBearing(currentGPS.lat, currentGPS.lng, mLat, mLng));
+        const action = formatManeuver(nextStep, isZh);
+        msg = isZh
+          ? `距離${navState.destName}還有 ${distToDest} 公尺。下一個路口在${clockDir || "前方"} ${distToTurn} 公尺，準備${action}`
+          : `${distToDest}m to ${navState.destName}. Next turn in ${distToTurn}m at ${clockDir || "ahead"}, ${action}`;
+      } else {
+        msg = isZh ? `距離${navState.destName}還有 ${distToDest} 公尺` : `${distToDest}m to ${navState.destName}`;
+      }
+      st.innerText = "🗺️ " + msg;
+      speak(msg, lang, 1, 1);
+    }
+    // ==========================================
+    // 4. 物品資料庫與全局狀態
     // ==========================================
     const LB = {
       person: "行人", bicycle: "腳踏車", car: "汽車", motorcycle: "機車", bus: "公車", truck: "卡車",
@@ -181,34 +484,21 @@
     let prevObjects = [];
 
     // ==========================================
-    // 3. 專屬手部追蹤引擎狀態 (MediaPipe Hands)
+    // 5. 專屬手部追蹤引擎 (MediaPipe Hands)
     // ==========================================
-    let handsModel = null;
-    let latestHand = null; // 儲存即時手部座標 { x, y, rx, ry, bx, by, bw, bh, time }
-    let handBusy = false;
+    let handsModel = null, latestHand = null, handBusy = false;
 
     async function initHandTracker() {
       try {
         const cdn = "https://jsdelivr.net";
         await inj(cdn + "hands.js");
-        handsModel = new Hands({
-          locateFile: (file) => cdn + file
-        });
-        handsModel.setOptions({
-          maxNumHands: 1,
-          modelComplexity: 0, // 0 為輕量極速版，適合手機端即時追蹤
-          minDetectionConfidence: 0.55,
-          minTrackingConfidence: 0.5
-        });
+        handsModel = new Hands({ locateFile: (file) => cdn + file });
+        handsModel.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.55, minTrackingConfidence: 0.5 });
         handsModel.onResults((results) => {
           handBusy = false;
           if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
             const lm = results.multiHandLandmarks[0];
-            // 取「食指指尖 (#8)」與「中指指根掌心 (#9)」的中點作為精準抓取點
-            const grabX = (lm[8].x + lm[9].x) / 2;
-            const grabY = (lm[8].y + lm[9].y) / 2;
-
-            // 計算整隻手的包圍框 (Bounding Box)
+            const grabX = (lm[8].x + lm[9].x) / 2, grabY = (lm[8].y + lm[9].y) / 2;
             let minX = 1, minY = 1, maxX = 0, maxY = 0;
             lm.forEach(pt => {
               if (pt.x < minX) minX = pt.x;
@@ -216,74 +506,48 @@
               if (pt.x > maxX) maxX = pt.x;
               if (pt.y > maxY) maxY = pt.y;
             });
-
             latestHand = {
-              rx: grabX,
-              ry: grabY,
-              bx: minX * c.width,
-              by: minY * c.height,
-              bw: (maxX - minX) * c.width,
-              bh: (maxY - minY) * c.height,
-              landmarks: lm,
-              time: Date.now()
+              rx: grabX, ry: grabY,
+              bx: minX * c.width, by: minY * c.height,
+              bw: (maxX - minX) * c.width, bh: (maxY - minY) * c.height,
+              landmarks: lm, time: Date.now()
             };
-          } else {
-            // 若超過 400ms 沒看到手才清除狀態，避免單幀閃爍
-            if (latestHand && Date.now() - latestHand.time > 400) {
-              latestHand = null;
-            }
+          } else if (latestHand && Date.now() - latestHand.time > 400) {
+            latestHand = null;
           }
         });
-      } catch (e) {
-        console.warn("Hand tracker fallback:", e);
-      }
+      } catch (e) {}
     }
 
-    // 繪製手部骨架與抓取準星
     function drawHandOverlay(hand) {
       if (!hand || !hand.landmarks) return;
       ctx.save();
-      // 畫出整隻手的黃色感應框
-      ctx.strokeStyle = "#ffea00";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = "#ffea00"; ctx.lineWidth = 3; ctx.setLineDash([6, 4]);
       ctx.strokeRect(hand.bx, hand.by, hand.bw, hand.bh);
       ctx.setLineDash([]);
-
-      // 畫出關鍵關節點
       ctx.fillStyle = "#ffea00";
       hand.landmarks.forEach(pt => {
-        ctx.beginPath();
-        ctx.arc(pt.x * c.width, pt.y * c.height, 4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(pt.x * c.width, pt.y * c.height, 4, 0, Math.PI * 2); ctx.fill();
       });
-
-      // 畫出核心抓取準星（紅心黃圈）
       const gx = hand.rx * c.width, gy = hand.ry * c.height;
-      ctx.beginPath();
-      ctx.arc(gx, gy, 12, 0, Math.PI * 2);
-      ctx.strokeStyle = "#ff1744";
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(gx, gy, 12, 0, Math.PI * 2); ctx.strokeStyle = "#ff1744"; ctx.lineWidth = 3; ctx.stroke();
       ctx.restore();
     }
 
     // ==========================================
-    // 4. Web Audio API 3D 空間聲納雷達
+    // 6. Web Audio 3D 空間聲納雷達 & 7. 陀螺儀
     // ==========================================
     let audioCtx = null, sonarEnabled = true, lastBeepTime = 0;
 
     sonarBtn.onclick = () => {
       sonarEnabled = !sonarEnabled;
-      sonarBtn.innerText = sonarEnabled ? "🔊 雷達:開" : "🔇 雷達:關";
+      updateUILanguage();
       sonarBtn.classList.toggle("active", sonarEnabled);
       speak(sonarEnabled ? (lang === "zh-TW" ? "空間雷達音開啟" : "Sonar on") : (lang === "zh-TW" ? "空間雷達音關閉" : "Sonar off"), lang, 1);
     };
 
     function playSpatialPing(panX, distM) {
-      if (!sonarEnabled || !audioCtx || busy || manualListening) return;
-      if (distM > 1.8) return;
-
+      if (!sonarEnabled || !audioCtx || busy || manualListening || distM > 1.8) return;
       const interval = Math.max(180, Math.min(950, distM * 520));
       const now = Date.now();
       if (now - lastBeepTime < interval) return;
@@ -294,10 +558,8 @@
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         const panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
-
         osc.type = "sine";
         osc.frequency.setValueAtTime(Math.max(320, 720 - distM * 220), audioCtx.currentTime);
-
         gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.14, audioCtx.currentTime + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
@@ -308,20 +570,21 @@
         } else {
           osc.connect(gain).connect(audioCtx.destination);
         }
-
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.1);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
       } catch (e) {}
     }
 
-    // ==========================================
-    // 5. 手機陀螺儀三段視角切換
-    // ==========================================
     let currentPosture = "LEVEL";
     let upHoldTimer = null, lastAutoReadTime = 0;
 
     function initOrientation() {
       const handleOrientation = (e) => {
+        if (typeof e.webkitCompassHeading === "number") {
+          compassHeading = e.webkitCompassHeading;
+        } else if (e.alpha !== null) {
+          compassHeading = (360 - e.alpha) % 360;
+        }
+
         if (e.beta === null) return;
         const beta = e.beta;
         let newPosture = "LEVEL";
@@ -330,21 +593,15 @@
 
         if (newPosture !== currentPosture) {
           currentPosture = newPosture;
+          updatePostureLabel();
+          clearTimeout(upHoldTimer);
           if (newPosture === "UP") {
-            postureTag.innerText = "⬆️ 抬頭讀字模式";
-            clearTimeout(upHoldTimer);
             upHoldTimer = setTimeout(() => {
               if (currentPosture === "UP" && !targetClass && Date.now() - lastAutoReadTime > 12000 && !busy) {
                 lastAutoReadTime = Date.now();
                 smartLook(lang === "zh-TW" ? "請直接唸出上方招牌、路標或門牌的文字" : "Read the sign or text above");
               }
             }, 1200);
-          } else if (newPosture === "DOWN") {
-            postureTag.innerText = "⬇️ 地面路徑模式";
-            clearTimeout(upHoldTimer);
-          } else {
-            postureTag.innerText = "🧭 平視導航";
-            clearTimeout(upHoldTimer);
           }
         }
       };
@@ -357,36 +614,25 @@
         window.addEventListener("deviceorientation", handleOrientation);
       }
     }
-
     // ==========================================
-    // 6. 藍牙耳機實體按鍵喚醒
+    // 8. 藍牙耳機按鍵、防休眠與語音核心
     // ==========================================
     function initHeadsetTrigger() {
       try {
         const silentWav = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
         const bgAudio = new Audio(silentWav);
-        bgAudio.loop = true;
-        bgAudio.volume = 0.01;
+        bgAudio.loop = true; bgAudio.volume = 0.01;
         bgAudio.play().catch(() => {});
 
         if ("mediaSession" in navigator) {
-          navigator.mediaSession.metadata = new MediaMetadata({
-            title: "AI 智慧導盲助手",
-            artist: "按耳機播放鍵隨時發問"
-          });
-          const triggerAsk = () => { interruptAndListen(); };
-          navigator.mediaSession.setActionHandler("play", triggerAsk);
-          navigator.mediaSession.setActionHandler("pause", triggerAsk);
-          navigator.mediaSession.setActionHandler("nexttrack", () => {
-            speak(bestPathAdvice, lang, 1, 1);
-          });
+          navigator.mediaSession.metadata = new MediaMetadata({ title: "AI 智慧導盲導航", artist: "按耳機鍵隨時發問" });
+          navigator.mediaSession.setActionHandler("play", () => interruptAndListen());
+          navigator.mediaSession.setActionHandler("pause", () => interruptAndListen());
+          navigator.mediaSession.setActionHandler("nexttrack", () => reportNavStatus());
         }
       } catch (e) {}
     }
 
-    // ==========================================
-    // 7. 防休眠、光線檢測與語音核心
-    // ==========================================
     async function keepScreenAwake() {
       try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch (e) {}
     }
@@ -438,7 +684,7 @@
       };
 
       busy = 1;
-      busyTimer = setTimeout(done, Math.max(4000, txt.length * 350));
+      busyTimer = setTimeout(done, Math.max(4000, txt.length * 360));
 
       if ("speechSynthesis" in window) {
         const vs = speechSynthesis.getVoices();
@@ -471,6 +717,9 @@
       }
     }
 
+    // ==========================================
+    // 9. 語音指令解析器 & 10. 雙腦競速雲端 AI
+    // ==========================================
     function initMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { chosen = true; mic.innerText = "⚠️ 可點螢幕直接問路"; return; }
@@ -480,37 +729,62 @@
         lis = 1;
         mic.innerText = lang === "zh-TW"
           ? (manualListening ? "👂 請說，我在聽..." : "🔇 靜音守護中（點螢幕/按耳機鍵說話）")
-          : "👂 Listening...";
+          : (manualListening ? "👂 Listening..." : "🔇 Active Guard (Tap screen / headset)");
       };
       rec.onend = () => {
-        lis = 0;
-        manualListening = false;
+        lis = 0; manualListening = false;
         if (!busy) setTimeout(() => { try { rec.lang = lang; rec.start(); } catch (e) {} }, 300);
       };
       rec.onerror = () => { lis = 0; manualListening = false; };
       rec.onresult = (e) => {
         manualListening = false;
         const cmd = e.results[0][0].transcript.trim();
-        mic.innerText = "🗣️ 你說：" + cmd;
+        mic.innerText = (lang === "zh-TW" ? "🗣️ 你說：" : "🗣️ You said: ") + cmd;
 
         if (/中文|國語|chinese/i.test(cmd)) {
-          lang = "zh-TW"; chosen = true;
-          speak("好，我們用中文。隨時點螢幕或按耳機鍵問我。", "zh-TW", 1); return;
+          lang = "zh-TW"; chosen = true; updateUILanguage();
+          speak("好，已切換為中文。隨時點螢幕或按耳機鍵問我。", "zh-TW", 1); return;
         }
         if (/英文|英語|english/i.test(cmd)) {
-          lang = "en-US"; chosen = true;
-          speak("Switched to English. Tap screen anytime.", "en-US", 1); return;
+          lang = "en-US"; chosen = true; updateUILanguage();
+          speak("Switched to English. Tap screen or headset anytime.", "en-US", 1); return;
         }
         if (!chosen) chosen = true;
 
+        if (/設為家|設定家|save.*home|set.*home/i.test(cmd)) {
+          saveCurrentAsPlace("home", "家", "Home"); return;
+        }
+        if (/設為公司|設定公司|save.*work|set.*work/i.test(cmd)) {
+          saveCurrentAsPlace("work", "公司", "Work"); return;
+        }
+
+        if (navState.active && /取消導航|停止導航|結束導航|stop navigation|cancel navigation/i.test(cmd)) {
+          stopNavigation(); return;
+        }
         if (targetClass && /拿到|取消|不用|停止|cancel/i.test(cmd)) {
           targetClass = null; wasNearTarget = false; latestHand = null;
           speak(lang === "zh-TW" ? "好的，已取消尋物" : "Cancelled", lang, 1); return;
         }
-        if (/哪邊能走|怎麼走|路況|通道|path|way/i.test(cmd)) {
-          st.innerText = "🧭 " + bestPathAdvice;
-          speak(bestPathAdvice, lang, 1, 1); return;
+
+        if (/導航回家|帶我回家|go home|navigate home/i.test(cmd)) {
+          if (savedPlaces.home) startNavigationTo(savedPlaces.home.name, savedPlaces.home);
+          else speak(lang === "zh-TW" ? "你還沒設定家的位置，請說把這裡設為家" : "Home not set yet", lang, 1);
+          return;
         }
+        if (/導航去公司|帶我去公司|go to work|navigate.*work/i.test(cmd)) {
+          if (savedPlaces.work) startNavigationTo(savedPlaces.work.name, savedPlaces.work);
+          else speak(lang === "zh-TW" ? "你還沒設定公司位置，請說把這裡設為公司" : "Work not set yet", lang, 1);
+          return;
+        }
+        const navMatch = cmd.match(/^(?:請)?(?:幫我)?(?:導航到|導航去|帶我去|怎麼去|去|navigate to|take me to|directions to)\s*(.+)$/i);
+        if (navMatch && navMatch[1]) {
+          startNavigationTo(navMatch[1].trim()); return;
+        }
+
+        if (/還有多遠|下一個路口|導航進度|哪邊能走|怎麼走|路況|通道|path|status|how far/i.test(cmd)) {
+          reportNavStatus(); return;
+        }
+
         if (/拿|找|尋|find|grab|where is/i.test(cmd)) {
           let fc = null;
           for (const k in FIND_MAP) if (cmd.includes(k)) { fc = FIND_MAP[k]; break; }
@@ -524,15 +798,13 @@
           }
           return;
         }
+
         if (/哪|位置|地址|where am i|location/i.test(cmd)) whereAmI();
         else if (/救|help|sos/i.test(cmd)) sos();
         else smartLook(cmd);
       };
     }
 
-    // ==========================================
-    // 8. 雙腦競速雲端 AI
-    // ==========================================
     async function smartLook(question) {
       const isZh = lang === "zh-TW";
       if (!GEMINI_KEY && !OPENAI_KEY) {
@@ -615,6 +887,7 @@
       speak(isZh ? "正在查詢位置" : "Checking location", lang, 1, 1);
       navigator.geolocation.getCurrentPosition(async (p) => {
         const lat = p.coords.latitude, lng = p.coords.longitude;
+        currentGPS = { lat, lng };
         try {
           const osm = String.fromCharCode(104,116,116,112,115,58,47,47,110,111,109,105,110,97,116,105,109,46,111,112,101,110,115,116,114,101,101,116,109,97,112,46,111,114,103);
           const a = (await (await fetch(`${osm}/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=${lang}`)).json()).address || {};
@@ -652,24 +925,22 @@
       });
     }
 
-    pathBtn.onclick = () => { st.innerText = "🧭 " + bestPathAdvice; speak(bestPathAdvice, lang, 1, 1); };
+    pathBtn.onclick = () => reportNavStatus();
     gpsBtn.onclick = () => whereAmI();
     sosBtn.onclick = () => sos();
     zone.onclick = () => interruptAndListen();
-
     // ==========================================
-    // 9. 啟動主引擎與雙模型即時追蹤迴圈
+    // 11. 啟動主引擎與即時視覺感知迴圈
     // ==========================================
     start.onclick = async () => {
       start.disabled = true;
-      st.innerText = "啟動相機、手部追蹤與 AI 模型中...\nStarting Camera, Hand Tracking & AI...";
+      st.innerText = "啟動感測器、GPS 導航與 AI 模型中...\nStarting Sensors, GPS & AI...";
 
       try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
       keepScreenAwake();
       initOrientation();
       initHeadsetTrigger();
-
-      if ("geolocation" in navigator) navigator.geolocation.getCurrentPosition(() => {}, () => {}, { enableHighAccuracy: true });
+      startGPSWatcher();
 
       try {
         const s = await navigator.mediaDevices.getUserMedia({
@@ -685,7 +956,6 @@
         await tf.ready();
         const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
 
-        // 背景非同步載入手部追蹤模型，不卡住開機速度
         initHandTracker();
 
         start.style.display = "none";
@@ -711,7 +981,6 @@
               lightStatus = checkBrightness(ctx, c.width, c.height);
             }
 
-            // 只有在「尋物模式 (targetClass)」啟動時，才送影格給 MediaPipe Hands 追蹤手部
             if (targetClass && handsModel && !handBusy) {
               handBusy = true;
               handsModel.send({ image: v }).catch(() => { handBusy = false; });
@@ -720,7 +989,6 @@
             const preds = await model.detect(v, 8, 0.36);
             ctx.clearRect(0, 0, c.width, c.height);
 
-            // 若處於尋物模式且有偵測到手，畫出黃色手部骨架與準星
             if (targetClass && latestHand) {
               drawHandOverlay(latestHand);
             }
@@ -750,9 +1018,7 @@
                 const match = prevObjects.find(prev =>
                   prev.cls === p.class && Math.abs(prev.rx - rx) < 0.18 && (now - prev.t) < 600
                 );
-                if (match && area > match.area * 1.28) {
-                  isFastApproaching = true;
-                }
+                if (match && area > match.area * 1.28) isFastApproaching = true;
               }
               currentObjects.push({ cls: p.class, rx, area, t: now });
 
@@ -818,15 +1084,12 @@
               currentSummary = parts.join(". ");
             }
 
-            // ==========================================
-            // 模式 A：結合 MediaPipe Hands 的精準手眼導引尋物
-            // ==========================================
+            // 模式 A：手部追蹤尋物模式
             if (targetClass) {
               if (targetPred) {
                 missFrames = 0;
                 if (targetPred.distM <= 0.75) wasNearTarget = true;
 
-                // 判斷「手部關鍵點」或「手部框」是否已經碰到目標物
                 const h = latestHand;
                 const isPointInside = h && (
                   h.rx * c.width >= targetPred.bx - 15 &&
@@ -846,16 +1109,13 @@
                   st.innerText = "🎉 " + okMsg;
                   speak(okMsg, lang, 1, 3);
                   targetClass = null; wasNearTarget = false; latestHand = null;
-                } else if (now - lastGuideT > 2200) { // 手部導引縮短為 2.2 秒一次，反應更即時
+                } else if (now - lastGuideT > 2200) {
                   lastGuideT = now;
                   const { rx, ry, distM } = targetPred;
                   let gm = "";
 
-                  // 如果鏡頭有看到你的手，給予精準「上下左右」手勢修正指令！
                   if (h) {
-                    const dx = rx - h.rx; // 正值代表目標在手的右邊，負值代表目標在手的左邊
-                    const dy = ry - h.ry; // 正值代表目標在手的下方，負值代表目標在手的上方
-
+                    const dx = rx - h.rx, dy = ry - h.ry;
                     if (Math.abs(dx) > 0.1) {
                       gm = dx > 0
                         ? (isZh ? `看到你的手了，手往右移一點` : `Hand detected, move right`)
@@ -867,9 +1127,7 @@
                     } else {
                       gm = isZh ? `手對準了！直接往前伸手就能抓到${targetName}` : `Aligned! Reach straight forward`;
                     }
-                  }
-                  // 如果手還沒伸進鏡頭裡，先報出物品方位並提醒伸手
-                  else {
+                  } else {
                     gm = rx < 0.35 ? (isZh ? `${targetName}在左前方 ${distM} 公尺，請把左手伸出來` : `${targetName} on left ${distM}m, reach out hand`)
                       : rx > 0.65 ? (isZh ? `${targetName}在右前方 ${distM} 公尺，請把右手伸出來` : `${targetName} on right ${distM}m, reach out hand`)
                       : (isZh ? `${targetName}在正前方 ${distM} 公尺，請伸手讓我引導你` : `${targetName} ahead ${distM}m, show your hand`);
@@ -885,9 +1143,7 @@
                 targetClass = null; wasNearTarget = false; missFrames = 0; latestHand = null;
               }
             }
-            // ==========================================
             // 模式 B：日常避障、動態預判與路徑引導
-            // ==========================================
             else if (currentPosture !== "UP") {
               bigList.sort((a, b) => {
                 if (a.isFastApproaching !== b.isFastApproaching) return a.isFastApproaching ? -1 : 1;
